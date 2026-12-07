@@ -1,10 +1,19 @@
 <script lang="ts">
-  import { Check, Search } from '@lucide/svelte';
-  import { MAX_BOX, plainText, SIDES, trackId, type Side, type WordCard } from '@rusky/core';
+  import { Check, Search, Undo2 } from '@lucide/svelte';
+  import {
+    MAX_BOX,
+    plainText,
+    SIDES,
+    trackId,
+    type Grade,
+    type Side,
+    type WordCard,
+  } from '@rusky/core';
   import { content } from '$lib/modules/content/content.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
   import { newId, progress } from '$lib/modules/progress/progress.svelte';
   import BoxMeter from '$lib/modules/ui/components/box-meter.svelte';
+  import SwipeRow from '$lib/modules/ui/components/swipe-row.svelte';
   import WordText from '$lib/modules/ui/components/word-text.svelte';
 
   let query = $state('');
@@ -50,19 +59,24 @@
       )
       .join(', ');
 
-  /** Each side marked done goes back to box 1, due tomorrow. */
-  function bringBack(w: WordCard) {
+  function grade(w: WordCard, grade: Grade, done: boolean) {
     for (const m of meters(w)) {
-      if (!m.done) continue;
+      if (m.done !== done) continue;
       void progress.record({
         id: newId(),
         cardId: w.id,
-        grade: 'again',
+        grade,
         reviewedAt: Date.now(),
         firstSide: m.side,
       });
     }
   }
+
+  /** Each side marked done goes back to box 1, due tomorrow. */
+  const bringBack = (w: WordCard) => grade(w, 'again', true);
+
+  /** Every side still in practice is retired. */
+  const markKnown = (w: WordCard) => grade(w, 'done', false);
 </script>
 
 <div class="contents lg:mx-auto lg:block lg:w-full lg:max-w-[1000px]">
@@ -144,29 +158,10 @@
         <ul class="overflow-hidden rounded-[14px] border border-line bg-card">
           {#each s.words as w, i (w.id)}
             {@const m = meters(w)}
-            <li
-              class={[
-                'flex min-h-[52px] items-center gap-3 px-3.5 py-2',
-                i > 0 && 'border-t border-row',
-              ]}
-            >
-              <span
-                lang={content.language.code}
-                class="max-w-[58%] shrink-0 text-[17px] font-semibold"
-              >
-                <WordText text={w.target} gender={w.gender} />
-                {#if w.plural}
-                  <span class="block text-[13px] font-normal text-muted">Pl. {w.plural}</span>
-                {/if}
-              </span>
-              <span
-                lang={content.language.native}
-                class="min-w-0 flex-1 truncate text-right text-[15px] text-muted"
-              >
-                {w.native}
-              </span>
+            {@const known = m.every((row) => row.done)}
+            <li class={[i > 0 && 'border-t border-row']}>
               {#snippet rows()}
-                {#if m.every((row) => row.done)}
+                {#if known}
                   <span class="flex w-7 justify-center text-muted">
                     <Check size={18} strokeWidth={3} aria-hidden="true" />
                   </span>
@@ -178,18 +173,45 @@
                   </span>
                 {/if}
               {/snippet}
-              {#if m.some((row) => row.done)}
-                <button
-                  type="button"
-                  onclick={() => bringBack(w)}
-                  aria-label="{describe(m)}. Bring {plainText(w.target)} back to practice"
-                  class="-mx-1.5 -my-1 flex h-11 shrink-0 items-center px-1.5"
+              <SwipeRow
+                label={known ? 'Bring back' : 'Known'}
+                hint={known
+                  ? `Bring ${plainText(w.target)} back to practice`
+                  : `Mark ${plainText(w.target)} as known`}
+                icon={known ? Undo2 : Check}
+                onaction={() => (known ? bringBack(w) : markKnown(w))}
+                class="min-h-[52px] gap-3 px-3.5 py-2"
+              >
+                <span
+                  lang={content.language.code}
+                  class="max-w-[58%] shrink-0 text-[17px] font-semibold"
                 >
-                  {@render rows()}
-                </button>
-              {:else}
-                <span role="img" aria-label={describe(m)} class="shrink-0">{@render rows()}</span>
-              {/if}
+                  <WordText text={w.target} gender={w.gender} />
+                  {#if w.plural}
+                    <span class="block text-[13px] font-normal text-muted">Pl. {w.plural}</span>
+                  {/if}
+                </span>
+                <span
+                  lang={content.language.native}
+                  class="min-w-0 flex-1 -translate-x-(--swipe) truncate text-right text-[15px] text-muted [clip-path:inset(0_0_0_var(--swipe))]"
+                >
+                  {w.native}
+                </span>
+                {#if m.some((row) => row.done)}
+                  <button
+                    type="button"
+                    onclick={() => bringBack(w)}
+                    aria-label="{describe(m)}. Bring {plainText(w.target)} back to practice"
+                    class="-mx-1.5 -my-1 flex h-11 shrink-0 -translate-x-(--swipe) items-center px-1.5"
+                  >
+                    {@render rows()}
+                  </button>
+                {:else}
+                  <span role="img" aria-label={describe(m)} class="shrink-0 -translate-x-(--swipe)"
+                    >{@render rows()}</span
+                  >
+                {/if}
+              </SwipeRow>
             </li>
           {/each}
         </ul>

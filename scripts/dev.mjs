@@ -11,7 +11,7 @@ const run = (name, args) => {
 
 const children = [
   run('api', ['workspace', '@rusky/api', 'run', 'dev']),
-  run('web', ['workspace', '@rusky/web', 'run', 'dev']),
+  run('web', ['workspace', '@rusky/web', 'run', 'dev', ...process.argv.slice(2)]),
 ];
 
 const stop = () => {

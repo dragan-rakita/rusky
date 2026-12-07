@@ -27,6 +27,21 @@ export const NAV_TABS = [
 /** How far the page has to move before the tab bar shrinks or grows back, in pixels. */
 export const TAB_SCROLL_SLACK = 8;
 
+/** The width of the button a row swiped left uncovers, in pixels. */
+export const SWIPE_ACTION_WIDTH = 88;
+
+/** How far a finger has to move sideways before the row follows it, in pixels. */
+export const SWIPE_SLOP = 10;
+
+/** The share of the button's width a swipe has to cover to open the row, or to close it. */
+export const SWIPE_COMMIT = 0.4;
+
+/** The share of the row's width a swipe has to cover for letting go to press the button. */
+export const SWIPE_FULL = 0.5;
+
+/** How long a two-finger swipe has to go quiet before the row settles, in milliseconds. */
+export const SWIPE_REST = 150;
+
 /** The last tab on the phone, shown as the user's initial; the sidebar keeps it at the bottom. */
 export const PROFILE_TAB = {
   href: '/profile',
