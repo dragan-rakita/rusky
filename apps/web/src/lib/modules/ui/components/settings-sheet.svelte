@@ -101,9 +101,9 @@
   {/if}
 
   <div class="mt-4">
-    <h3 class="mb-2 text-[15px]">New words per day</h3>
+    <h3 class="mb-2 text-[15px]">New cards per day</h3>
     <Segmented
-      label="New words per day"
+      label="New cards per day"
       options={NEW_PER_DAY_OPTIONS}
       value={settings.values.newPerDay}
       onchange={(v) => settings.update({ newPerDay: v })}

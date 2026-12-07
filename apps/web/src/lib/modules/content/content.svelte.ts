@@ -1,5 +1,5 @@
 import { languages } from 'virtual:rusky/content';
-import type { Card, ContentResponse, LevelContent } from '@rusky/core';
+import { tracksOf, type Card, type ContentResponse, type LevelContent } from '@rusky/core';
 import { openRuskyDb } from '../progress/db';
 import { settings } from '../settings/settings.svelte';
 
@@ -35,6 +35,7 @@ class ContentStore {
       emptyLevel(this.language.code, settings.values.level),
   );
   cards = $derived<Card[]>([...this.level.words, ...this.level.grammarCards]);
+  tracks = $derived(tracksOf(this.cards));
   categories = $derived(new Set(this.level.words.map((w) => w.category)).size);
 
   /** Short code for each side's label on the card: RU, SR. */

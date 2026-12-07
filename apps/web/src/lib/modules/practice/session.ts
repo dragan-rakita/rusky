@@ -1,12 +1,15 @@
 import {
   buildStack,
+  isDue,
   planReview,
   shuffle,
+  tracksOf,
   type Card,
   type CardState,
   type LevelContent,
+  type Track,
 } from '@rusky/core';
-import { DECKS, DEFAULT_SESSION_SIZE, SIDE_CHOICES, TRAP_SLUGS } from './constants';
+import { DECKS, DEFAULT_SESSION_SIZE, SIDE_CHOICES, SIDES_FOR, TRAP_SLUGS } from './constants';
 
 const numbers = (raw: string | null) =>
   (raw ?? '')
@@ -43,8 +46,8 @@ export function trapTopics(level: LevelContent): number[] {
   return level.topics.filter((t) => TRAP_SLUGS.includes(t.slug)).map((t) => t.number);
 }
 
-/** The cards a custom session draws from. */
-export function deckCards(
+/** The cards a custom session draws from: the whole deck unless the link names lessons or topics. */
+function deckCards(
   p: Pick<SessionParams, 'deck' | 'lessons' | 'topics'>,
   level: LevelContent,
 ): Card[] {
@@ -60,16 +63,39 @@ export function deckCards(
     : level.grammarCards;
 }
 
+/** `side` is the first side to use when the session's own parameters name none. */
 export function buildSession(
   p: SessionParams,
   level: LevelContent,
   states: ReadonlyMap<string, CardState>,
   today: string,
   newPerDay: number,
-): Card[] {
+  side: FirstSideChoice,
+): Track[] {
   if (p.mode === 'review') {
-    const plan = planReview([...level.words, ...level.grammarCards], states, today, newPerDay);
+    const plan = planReview(
+      tracksOf([...level.words, ...level.grammarCards]),
+      states,
+      today,
+      newPerDay,
+    );
     return [...shuffle(plan.due), ...plan.fresh];
   }
-  return buildStack(deckCards(p, level), states, today, p.size);
+  const tracks = tracksOf(deckCards(p, level), SIDES_FOR[p.firstSide ?? side]);
+  return buildStack(tracks, states, today, p.size);
+}
+
+/** What a stack holds, for the line that says what a session will bring. */
+export function describeStack(
+  stack: readonly Track[],
+  states: ReadonlyMap<string, CardState>,
+  today: string,
+): StackSummary {
+  const fresh = stack.filter((t) => !states.has(t.id));
+  const units = fresh.map((t) => (t.card.kind === 'word' ? t.card.lesson : t.card.topic));
+  return {
+    due: stack.filter((t) => isDue(states.get(t.id), today)).length,
+    fresh: fresh.length,
+    from: units.length ? [Math.min(...units), Math.max(...units)] : null,
+  };
 }

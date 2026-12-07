@@ -1,5 +1,6 @@
 import { isDue } from './leitner';
-import type { Card, CardState } from './types';
+import { isOpen } from './tracks';
+import type { CardState, Track } from './types';
 
 export type Shuffle = <T>(items: T[]) => T[];
 
@@ -12,57 +13,69 @@ export const shuffle: Shuffle = (items) => {
   return out;
 };
 
-const order = (card: Card) => (card.kind === 'word' ? card.lesson : card.topic);
+const unit = (t: Track) => (t.card.kind === 'word' ? t.card.lesson : t.card.topic);
+const sideRank = (t: Track) => (t.card.kind === 'word' && t.side === 'native' ? 1 : 0);
+
+/** Lesson by lesson (topic by topic), a lesson's words from the target side before the native. */
+function inCourseOrder(tracks: readonly Track[]): Track[] {
+  return [...tracks].sort((a, b) => unit(a) - unit(b) || sideRank(a) - sideRank(b));
+}
+
+const soonestFirst = (states: ReadonlyMap<string, CardState>) => (a: Track, b: Track) =>
+  (states.get(a.id)?.due ?? '').localeCompare(states.get(b.id)?.due ?? '');
 
 export type ReviewPlan = {
-  due: Card[];
-  fresh: Card[];
+  due: Track[];
+  fresh: Track[];
 };
 
 /**
- * Today's review: every card that is due, plus new words in lesson order until the
- * daily allowance for new cards is used up.
+ * Today's review: every track that is due, plus new word tracks in course order until the
+ * daily allowance is used up. A word's native side waits until it is open (`isOpen`).
  */
 export function planReview(
-  cards: readonly Card[],
+  tracks: readonly Track[],
   states: ReadonlyMap<string, CardState>,
   today: string,
   newPerDay: number,
 ): ReviewPlan {
-  const due = cards
-    .filter((c) => isDue(states.get(c.id), today))
-    .sort((a, b) => (states.get(a.id)!.due! < states.get(b.id)!.due! ? -1 : 1));
-  const introducedToday = [...states.values()].filter((s) => s.introduced === today).length;
+  const due = tracks.filter((t) => isDue(states.get(t.id), today)).sort(soonestFirst(states));
+  const words = tracks.filter((t) => t.card.kind === 'word');
+  const introducedToday = words.filter((t) => states.get(t.id)?.introduced === today).length;
   const allowance = Math.max(0, newPerDay - introducedToday);
-  const fresh = cards
-    .filter((c) => c.kind === 'word' && !states.get(c.id)?.reviews)
-    .sort((a, b) => order(a) - order(b))
-    .slice(0, allowance);
+  const fresh = inCourseOrder(words.filter((t) => !states.has(t.id) && isOpen(t, states))).slice(
+    0,
+    allowance,
+  );
   return { due, fresh };
 }
 
 /**
- * A chosen stack: due cards first, then cards never seen, then the rest, cut to size.
- * Cards marked done stay out.
- * Each group is shuffled so the same stack never runs in the same order.
+ * A chosen stack, cut to size: due tracks first (shuffled), then new ones in course order,
+ * then the ones seen but not yet due, soonest first. New tracks that are not open yet come
+ * after the open ones, so a stack of only the native side still has something to start
+ * with. Tracks marked done stay out.
  */
 export function buildStack(
-  cards: readonly Card[],
+  tracks: readonly Track[],
   states: ReadonlyMap<string, CardState>,
   today: string,
   size: number | 'all',
   mix: Shuffle = shuffle,
-): Card[] {
-  const due: Card[] = [];
-  const fresh: Card[] = [];
-  const rest: Card[] = [];
-  for (const c of cards) {
-    const s = states.get(c.id);
+): Track[] {
+  const due: Track[] = [];
+  const fresh: Track[] = [];
+  const closed: Track[] = [];
+  const rest: Track[] = [];
+  for (const t of tracks) {
+    const s = states.get(t.id);
     if (s?.done) continue;
-    if (isDue(s, today)) due.push(c);
-    else if (!s?.reviews) fresh.push(c);
-    else rest.push(c);
+    if (isDue(s, today)) due.push(t);
+    else if (s) rest.push(t);
+    else if (isOpen(t, states)) fresh.push(t);
+    else closed.push(t);
   }
-  const all = [...mix(due), ...mix(fresh), ...mix(rest)];
+  rest.sort(soonestFirst(states));
+  const all = [...mix(due), ...inCourseOrder(fresh), ...inCourseOrder(closed), ...rest];
   return size === 'all' ? all : all.slice(0, size);
 }

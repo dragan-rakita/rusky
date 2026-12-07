@@ -1,4 +1,4 @@
-import type { GapResult, Grade } from '@rusky/core';
+import type { GapResult, Grade, Side } from '@rusky/core';
 
 /** Card text size by visible length, as a share of the card's width (cqw). */
 export const CARD_TEXT_STEPS = [
@@ -31,6 +31,13 @@ export const DECKS: { value: PracticeDeck; label: string }[] = [
 ];
 
 export const SIDE_CHOICES: FirstSideChoice[] = ['target', 'native', 'mix'];
+
+/** The directions of a word a session takes for each choice of first side. */
+export const SIDES_FOR: Record<FirstSideChoice, Side[]> = {
+  target: ['target'],
+  native: ['native'],
+  mix: ['target', 'native'],
+};
 
 export const SESSION_SIZES = ['10', '20', 'all'] as const;
 export const DEFAULT_SESSION_SIZE = 20;

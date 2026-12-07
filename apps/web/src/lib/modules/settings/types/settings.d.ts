@@ -6,8 +6,6 @@ type PracticeDeck = 'words' | 'grammar' | 'traps';
 
 type SetupChoice = {
   deck: PracticeDeck;
-  lessons: number[];
-  topics: number[];
   firstSide: FirstSideChoice;
   size: string;
 };

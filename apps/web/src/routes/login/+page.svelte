@@ -3,6 +3,7 @@
   import { oauthResumeUrl } from '@rusky/core';
   import { goto } from '$app/navigation';
   import { auth } from '$lib/modules/auth/auth.svelte';
+  import PasswordField from '$lib/modules/auth/components/password-field.svelte';
   import { MIN_PASSWORD_LENGTH } from '$lib/modules/auth/constants';
   import { content } from '$lib/modules/content/content.svelte';
   import { progress } from '$lib/modules/progress/progress.svelte';
@@ -100,17 +101,12 @@
         class="h-12 rounded-xl border border-edge bg-card px-3.5 text-base text-ink outline-none focus:border-ink"
       />
     </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="text-[13px] font-semibold text-muted">Password</span>
-      <input
-        type="password"
-        bind:value={password}
-        required
-        minlength={MIN_PASSWORD_LENGTH}
-        autocomplete={mode === 'signup' ? 'new-password' : 'current-password'}
-        class="h-12 rounded-xl border border-edge bg-card px-3.5 text-base text-ink outline-none focus:border-ink"
-      />
-    </label>
+    <PasswordField
+      label="Password"
+      bind:value={password}
+      minlength={MIN_PASSWORD_LENGTH}
+      autocomplete={mode === 'signup' ? 'new-password' : 'current-password'}
+    />
 
     {#if error}
       <p role="alert" class="text-[15px] text-target">{error}</p>
