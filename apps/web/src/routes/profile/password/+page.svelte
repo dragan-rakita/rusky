@@ -1,5 +1,6 @@
 <script lang="ts">
   import { auth } from '$lib/modules/auth/auth.svelte';
+  import PasswordField from '$lib/modules/auth/components/password-field.svelte';
   import { MIN_PASSWORD_LENGTH } from '$lib/modules/auth/constants';
   import BackLink from '$lib/modules/ui/components/back-link.svelte';
   import Switch from '$lib/modules/ui/components/switch.svelte';
@@ -50,28 +51,19 @@
     </a>
   {:else}
     <form onsubmit={submit} class="mx-5 mt-6 flex flex-col gap-3.5 pb-32 lg:pb-0">
-      <label class="flex flex-col gap-1.5">
-        <span class="text-[13px] font-semibold text-muted">Current password</span>
-        <input
-          type="password"
-          bind:value={current}
-          required
-          autocomplete="current-password"
-          class="h-12 rounded-xl border border-edge bg-card px-3.5 text-base text-ink outline-none focus:border-ink"
-        />
-      </label>
-      <label class="flex flex-col gap-1.5">
-        <span class="text-[13px] font-semibold text-muted">New password</span>
-        <input
-          type="password"
-          bind:value={next}
-          required
-          minlength={MIN_PASSWORD_LENGTH}
-          autocomplete="new-password"
-          class="h-12 rounded-xl border border-edge bg-card px-3.5 text-base text-ink outline-none focus:border-ink"
-        />
+      <PasswordField
+        label="Current password"
+        bind:value={current}
+        autocomplete="current-password"
+      />
+      <PasswordField
+        label="New password"
+        bind:value={next}
+        minlength={MIN_PASSWORD_LENGTH}
+        autocomplete="new-password"
+      >
         <span class="text-[13px] text-muted">At least {MIN_PASSWORD_LENGTH} characters</span>
-      </label>
+      </PasswordField>
 
       <div class="mt-1.5">
         <Switch

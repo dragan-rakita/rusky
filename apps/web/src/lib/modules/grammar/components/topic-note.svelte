@@ -39,9 +39,7 @@
 
 {#if topic.cardCount > 0}
   <div class="h-20 lg:hidden"></div>
-  <div
-    class="fixed inset-x-0 bottom-[calc(5rem+max(0.75rem,var(--safe-bottom)))] z-10 mx-auto max-w-[480px] px-5 pb-3 lg:hidden"
-  >
+  <div class="fixed inset-x-0 bottom-(--tab-top) z-10 mx-auto max-w-[480px] px-5 pb-3 lg:hidden">
     <a
       href={drillUrl}
       class="flex h-14 items-center justify-center rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg shadow-lift"

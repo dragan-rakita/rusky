@@ -139,7 +139,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     {
       title: 'Overview',
       description:
-        "Start here. The level's lessons (with word counts) and grammar topics (with drill-card counts), and how the learner is doing: cards per box, how many they marked done for good, how many are due, practice in the last 7 days, and the cards they missed most in the last 30 days — the ones worth revising in a lesson.",
+        "Start here. The level's lessons (with word counts) and grammar topics (with drill-card counts), and how the learner is doing: cards per box, how many they marked done for good, how many count as learned (box 4 or 5, or done) out of all, how many are due, practice in the last 7 days, and the cards they missed most in the last 30 days — the ones worth revising in a lesson. A word is practised from both sides and counts once for each, with its own box; a missed word's `from` is the side it was shown from: `target` is the language being learned, `native` the learner's own.",
       inputSchema: {
         ...levelArgs,
         today: z.iso

@@ -1,5 +1,14 @@
 import { eq } from 'drizzle-orm';
-import { addDays, isDue, MAX_BOX, replay, type ReviewEvent } from '@rusky/core';
+import {
+  addDays,
+  isDue,
+  isLearned,
+  MAX_BOX,
+  replay,
+  trackId,
+  tracksOf,
+  type ReviewEvent,
+} from '@rusky/core';
 import { db } from '../db';
 import { review } from '../db/schema';
 import { levelSources, type Scope } from './store';
@@ -23,47 +32,55 @@ function reviewsOf(userId: string): ReviewEvent[] {
 
 /**
  * One document for a tutor: what the level holds (lessons, grammar topics) and how the
- * learner is doing with it — boxes, what is due, and the cards they keep missing.
+ * learner is doing with it — boxes, what is due, and the cards they keep missing. A word
+ * counts once from each side, since each direction has its own box.
  */
 export function levelOverview(s: Scope, today: string) {
   const src = levelSources(s);
   const events = reviewsOf(s.userId);
   const states = replay(events);
   const cards = [...src.words, ...src.grammarCards];
-  const ids = new Set(cards.map((c) => c.id));
+  const byId = new Map(cards.map((c) => [c.id, c]));
 
   const boxes = Array<number>(MAX_BOX).fill(0);
   let notStarted = 0;
   let done = 0;
   let due = 0;
-  for (const c of cards) {
-    const st = states.get(c.id);
-    if (!st?.reviews) notStarted++;
+  let learned = 0;
+  const tracks = tracksOf(cards);
+  for (const t of tracks) {
+    const st = states.get(t.id);
+    if (!st) notStarted++;
     else if (st.done) done++;
     else boxes[st.box - 1]++;
     if (isDue(st, today)) due++;
+    if (isLearned(st)) learned++;
   }
 
   const since = new Date(`${addDays(today, -STRUGGLING_DAYS)}T00:00:00`).getTime();
-  const misses = new Map<string, number>();
+  const misses = new Map<string, { event: ReviewEvent; missed: number }>();
   for (const e of events) {
-    if (e.grade === 'again' && e.reviewedAt >= since && ids.has(e.cardId)) {
-      misses.set(e.cardId, (misses.get(e.cardId) ?? 0) + 1);
-    }
+    const c = byId.get(e.cardId);
+    if (e.grade !== 'again' || e.reviewedAt < since || !c) continue;
+    const key = c.kind === 'word' ? trackId(c.id, e.firstSide) : c.id;
+    misses.set(key, { event: e, missed: (misses.get(key)?.missed ?? 0) + 1 });
   }
-  const byId = new Map(cards.map((c) => [c.id, c]));
   const struggling = [...misses.entries()]
-    .sort((a, b) => b[1] - a[1] || (states.get(a[0])?.box ?? 1) - (states.get(b[0])?.box ?? 1))
+    .sort(
+      (a, b) =>
+        b[1].missed - a[1].missed || (states.get(a[0])?.box ?? 1) - (states.get(b[0])?.box ?? 1),
+    )
     .slice(0, STRUGGLING_LIMIT)
-    .map(([id, missed]) => {
-      const c = byId.get(id)!;
+    .map(([key, { event, missed }]) => {
+      const c = byId.get(event.cardId)!;
+      const box = states.get(key)?.box;
       return c.kind === 'word'
-        ? { id, kind: 'word', target: c.target, native: c.native, lesson: c.lesson, missed, box: states.get(id)?.box }
-        : { id, kind: 'grammar', prompt: c.prompt, answer: c.answer, topic: c.topic, missed, box: states.get(id)?.box };
+        ? { id: c.id, kind: 'word', target: c.target, native: c.native, lesson: c.lesson, from: event.firstSide, missed, box }
+        : { id: c.id, kind: 'grammar', prompt: c.prompt, answer: c.answer, topic: c.topic, missed, box };
     });
 
   const week = new Date(`${addDays(today, -6)}T00:00:00`).getTime();
-  const lastWeek = events.filter((e) => e.reviewedAt >= week && ids.has(e.cardId));
+  const lastWeek = events.filter((e) => e.reviewedAt >= week && byId.has(e.cardId));
 
   return {
     language: s.language,
@@ -86,6 +103,8 @@ export function levelOverview(s: Scope, today: string) {
       boxes: Object.fromEntries(boxes.map((n, i) => [`box${i + 1}`, n])),
       notStarted,
       done,
+      learned,
+      of: tracks.length,
       dueToday: due,
       reviewsLast7Days: lastWeek.length,
       daysPractisedLast7: new Set(lastWeek.map((e) => new Date(e.reviewedAt).toDateString())).size,

@@ -9,32 +9,30 @@
     newCardState,
     parseGap,
     shuffle,
-    type Card,
     type GapResult,
     type Grade,
+    type Track,
   } from '@rusky/core';
   import { page } from '$app/state';
   import { content } from '$lib/modules/content/content.svelte';
   import FlashCard from '$lib/modules/practice/components/flash-card.svelte';
   import GapCard from '$lib/modules/practice/components/gap-card.svelte';
   import { GAP_VERDICT, GRADES, SNAP_BACK_MS } from '$lib/modules/practice/constants';
-  import { describeCard, frontSideFor, gradeHint } from '$lib/modules/practice/faces';
+  import { describeCard, gradeHint } from '$lib/modules/practice/faces';
   import { buildSession, parseSessionParams } from '$lib/modules/practice/session';
   import { newId, progress } from '$lib/modules/progress/progress.svelte';
   import { settings } from '$lib/modules/settings/settings.svelte';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
-  import Segmented from '$lib/modules/ui/components/segmented.svelte';
   import Stressed from '$lib/modules/ui/components/stressed.svelte';
 
   const params = parseSessionParams(page.url);
 
-  let firstSide = $state<FirstSideChoice>(params.firstSide ?? settings.values.firstSide);
-  let stack = $state.raw<Card[] | null>(null);
+  let stack = $state.raw<Track[] | null>(null);
   let index = $state(0);
   let flipped = $state(false);
   let instant = $state(false);
   let results = $state<Record<Grade, number>>({ again: 0, almost: 0, knew: 0, done: 0 });
-  let missed = $state.raw<Card[]>([]);
+  let missed = $state.raw<Track[]>([]);
   let typed = $state('');
   let gapResult = $state<GapResult | null>(null);
   let gapInput = $state<HTMLInputElement>();
@@ -48,27 +46,21 @@
         progress.states,
         localDay(Date.now()),
         settings.values.newPerDay,
+        settings.values.firstSide,
       ),
     );
   });
 
-  const card = $derived(stack?.[index]);
+  const track = $derived(stack?.[index]);
+  const card = $derived(track?.card);
   const total = $derived(stack?.length ?? 0);
   const done = $derived(!!stack && total > 0 && index >= total);
-  const isWords = $derived(params.mode === 'review' || params.deck === 'words');
-  const front = $derived(card ? frontSideFor(card, firstSide, index) : 'target');
-  const view = $derived(card ? describeCard(card, front, content.language, content.level) : null);
+  const view = $derived(
+    track ? describeCard(track.card, track.side, content.language, content.level) : null,
+  );
   const gapCard = $derived(card?.kind === 'grammar' && card.mode === 'gap' ? card : null);
   const suggested = $derived(gapResult ? GAP_GRADE[gapResult] : null);
-  const cardState = $derived(
-    card ? (progress.states.get(card.id) ?? newCardState()) : newCardState(),
-  );
-
-  const sides = $derived([
-    { value: 'target' as const, label: `${content.targetCode} → ${content.nativeCode}` },
-    { value: 'native' as const, label: `${content.nativeCode} → ${content.targetCode}` },
-    { value: 'mix' as const, label: 'Mixed' },
-  ]);
+  const cardState = $derived((track && progress.states.get(track.id)) ?? newCardState());
 
   $effect(() => {
     if (done) void progress.sync();
@@ -93,30 +85,22 @@
   }
 
   function grade(g: Grade) {
-    if (!card || !flipped) return;
+    if (!track || !flipped) return;
     void progress.record({
       id: newId(),
-      cardId: card.id,
+      cardId: track.card.id,
       grade: g,
       reviewedAt: Date.now(),
-      firstSide: front,
+      firstSide: track.side,
     });
     results[g] += 1;
-    if (g === 'again') missed = [...missed, card];
+    if (g === 'again') missed = [...missed, track];
     snapTo(index + 1);
-  }
-
-  function changeSide(side: FirstSideChoice) {
-    firstSide = side;
-    settings.update({ firstSide: side });
-    instant = true;
-    flipped = false;
-    setTimeout(() => (instant = false), SNAP_BACK_MS);
   }
 
   function again() {
     stack = shuffle(
-      missed.length ? missed : (stack ?? []).filter((c) => !progress.states.get(c.id)?.done),
+      missed.length ? missed : (stack ?? []).filter((t) => !progress.states.get(t.id)?.done),
     );
     missed = [];
     results = { again: 0, almost: 0, knew: 0, done: 0 };
@@ -169,12 +153,6 @@
       style:width="{total ? Math.round(((done ? total : index) / total) * 100) : 0}%"
     ></div>
   </div>
-
-  {#if isWords && !done && card}
-    <div class="mx-5 mt-4">
-      <Segmented label="Which side first" options={sides} value={firstSide} onchange={changeSide} />
-    </div>
-  {/if}
 
   <div
     class="flex flex-1 flex-col items-center justify-center px-5 lg:mt-auto lg:flex-none lg:pt-8"
@@ -330,7 +308,7 @@
         {#if missed.length}
           <div class="overflow-hidden rounded-[14px] border border-line bg-card">
             <div class={[MONO_LABEL, 'px-4 pt-3 pb-1.5 text-muted']}>BACK TOMORROW</div>
-            {#each missed as m (m.id)}
+            {#each missed as { id, card: m } (id)}
               <div class="flex items-baseline justify-between gap-3 border-t border-row px-4 py-3">
                 <span lang={content.language.code} class="text-[17px] font-semibold">
                   <Stressed

@@ -42,6 +42,17 @@ export type GrammarCard = {
 
 export type Card = WordCard | GrammarCard;
 
+/**
+ * A card practised from one side. A word has two, each with its own box: knowing it from
+ * the target language is not knowing it from the native one. A grammar card has one.
+ */
+export type Track = {
+  /** The key of its state in what `replay` returns. */
+  id: string;
+  card: Card;
+  side: Side;
+};
+
 export type Lesson = {
   number: number;
   title: string;

@@ -30,7 +30,12 @@
   --btn: #161b26;
   --btn-fg: #ffffff;
   --btn-sub: #c9cfd9;
-  --nav: #ffffff;
+  --glass: rgb(255 255 255 / 0.58);
+  --glass-on: rgb(22 27 38 / 0.09);
+  --glass-sheen: rgb(255 255 255 / 0.55);
+  --glass-rim: rgb(255 255 255 / 0.95);
+  --sh-glass:
+    0 0 0 1px rgb(22 27 38 / 0.05), 0 10px 30px rgb(22 27 38 / 0.16), 0 2px 6px rgb(22 27 38 / 0.06);
   --sh-soft: 0 1px 2px rgb(22 27 38 / 0.06), 0 8px 24px rgb(22 27 38 / 0.06);
   --sh-lift: 0 1px 2px rgb(22 27 38 / 0.08), 0 10px 28px rgb(22 27 38 / 0.12);
   --sh-seg: 0 1px 3px rgb(22 27 38 / 0.14);
@@ -38,6 +43,10 @@
   /* The status bar is translucent on an installed iPhone app, so the page reserves its height. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* The phone's tab bar floats this far above the bottom edge; --tab-top is where it ends. */
+  --tab-gap: max(0.75rem, var(--safe-bottom) - 0.5rem);
+  --tab-top: calc(var(--tab-gap) + 4rem);
 }
 
 :root[data-theme='dark'] {
@@ -60,7 +69,11 @@
   --btn: #f2f2f2;
   --btn-fg: #0a0a0a;
   --btn-sub: #4a4a4a;
-  --nav: #121212;
+  --glass: rgb(46 46 46 / 0.55);
+  --glass-on: rgb(255 255 255 / 0.13);
+  --glass-sheen: rgb(255 255 255 / 0.09);
+  --glass-rim: rgb(255 255 255 / 0.5);
+  --sh-glass: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.6);
   --sh-soft: none;
   --sh-lift: 0 12px 32px rgb(0 0 0 / 0.55);
   --sh-seg: none;
@@ -87,7 +100,6 @@
   --color-btn: var(--btn);
   --color-btn-fg: var(--btn-fg);
   --color-btn-sub: var(--btn-sub);
-  --color-nav: var(--nav);
   --shadow-soft: var(--sh-soft);
   --shadow-lift: var(--sh-lift);
   --shadow-seg: var(--sh-seg);
@@ -117,13 +129,45 @@
   }
 }
 
-/* Grammar notes come from Markdown, so they are styled by element rather than by class. */
 @layer components {
-  /* A box on the Today screen, drawn as a pile of cards seen from the side. */
-  .paper-stack {
-    background: repeating-linear-gradient(to top, var(--paper) 0 3px, var(--edge) 3px 4px);
+  /* The phone's tab bar: a translucent capsule over whatever scrolls beneath it. Its rim
+     catches the light at the top left and the bottom right; .glass-on is the selected tab. */
+  .glass {
+    background: linear-gradient(to bottom, var(--glass-sheen), transparent 60%), var(--glass);
+    box-shadow: var(--sh-glass);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
   }
 
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      150deg,
+      var(--glass-rim),
+      transparent 32%,
+      transparent 68%,
+      color-mix(in srgb, var(--glass-rim) 55%, transparent)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  .glass-on {
+    background: var(--glass-on);
+    box-shadow: inset 0 1px 0 var(--glass-sheen);
+  }
+
+  /* Grammar notes come from Markdown, so they are styled by element rather than by class. */
   .grammar {
     font-size: 15px;
     line-height: 1.5;

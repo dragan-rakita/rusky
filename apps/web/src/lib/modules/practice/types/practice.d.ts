@@ -19,3 +19,10 @@ type SessionParams = {
   firstSide: FirstSideChoice | null;
   size: number | 'all';
 };
+
+type StackSummary = {
+  due: number;
+  fresh: number;
+  /** The first and last lesson (or grammar topic) the new cards come from. */
+  from: [number, number] | null;
+};

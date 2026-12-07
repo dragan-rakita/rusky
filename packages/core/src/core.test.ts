@@ -5,16 +5,23 @@ import {
   buildStack,
   daysBetween,
   intervalFor,
+  isLearned,
+  isOpen,
   newCardState,
   parseCsv,
   parseCsvRecords,
   planReview,
   replay,
   stressSegments,
+  tally,
+  tracksOf,
   visibleLength,
   type Card,
   type CardState,
+  type GrammarCard,
   type ReviewEvent,
+  type Side,
+  type Track,
 } from './index';
 
 const word = (id: string, lesson: number): Card => ({
@@ -28,8 +35,34 @@ const word = (id: string, lesson: number): Card => ({
   note: '',
 });
 
+const grammar = (id: string, topic: number, promptSide: Side = 'native'): GrammarCard => ({
+  kind: 'grammar',
+  id,
+  topic,
+  label: '',
+  prompt: id,
+  promptSide,
+  answer: id,
+  answerSide: 'target',
+  note: '',
+  mode: 'flip',
+  hint: '',
+  translation: '',
+});
+
 const at = (day: string, hour = 12) =>
   new Date(`${day}T${String(hour).padStart(2, '0')}:00:00`).getTime();
+
+let n = 0;
+const review = (
+  cardId: string,
+  grade: ReviewEvent['grade'],
+  day: string,
+  firstSide: Side = 'target',
+): ReviewEvent => ({ id: `e${n++}`, cardId, grade, reviewedAt: at(day), firstSide });
+
+const ids = (tracks: Track[]) => tracks.map((t) => t.id);
+const keep = <T>(xs: T[]) => xs;
 
 describe('stressSegments', () => {
   it('marks the vowel before a combining acute', () => {
@@ -139,47 +172,155 @@ describe('leitner', () => {
   });
 });
 
+describe('tracks', () => {
+  it('gives a word a track per side and a grammar card one, under its own id', () => {
+    expect(ids(tracksOf([word('w1', 1), grammar('g1', 1)]))).toEqual([
+      'w1:target',
+      'w1:native',
+      'g1',
+    ]);
+    expect(ids(tracksOf([word('w1', 1), grammar('g1', 1)], ['native']))).toEqual([
+      'w1:native',
+      'g1',
+    ]);
+  });
+
+  it('keeps a box per side of a word', () => {
+    const states = replay([
+      review('w1', 'knew', '2026-11-14', 'target'),
+      review('w1', 'knew', '2026-11-16', 'target'),
+      review('w1', 'again', '2026-11-16', 'native'),
+    ]);
+    expect(states.get('w1:target')).toMatchObject({ box: 3, due: '2026-11-20', reviews: 2 });
+    expect(states.get('w1:native')).toMatchObject({ box: 1, due: '2026-11-17', reviews: 1 });
+  });
+
+  it('keeps one state for a grammar card whichever side its reviews carry', () => {
+    const states = replay([
+      review('g1', 'knew', '2026-11-14', 'native'),
+      review('g1', 'knew', '2026-11-16', 'target'),
+    ]);
+    expect(states.get('g1')).toMatchObject({ box: 3, reviews: 2 });
+  });
+
+  it('retires one side of a word with done and leaves the other in its box', () => {
+    const states = replay([
+      review('w1', 'knew', '2026-11-14', 'native'),
+      review('w1', 'done', '2026-11-16', 'target'),
+    ]);
+    expect(states.get('w1:target')).toMatchObject({ done: true });
+    expect(states.get('w1:native')).toMatchObject({ done: false, box: 2 });
+  });
+
+  it('opens the native side of a word once the target side has left box 1', () => {
+    const [w1, w2, w3] = tracksOf([word('w1', 1), word('w2', 1), word('w3', 1)], ['native']);
+    const states = replay([
+      review('w1', 'knew', '2026-11-16'),
+      review('w2', 'again', '2026-11-16'),
+      review('w3', 'done', '2026-11-16'),
+    ]);
+    expect(isOpen(w1, states)).toBe(true);
+    expect(isOpen(w2, states)).toBe(false);
+    expect(isOpen(w3, states)).toBe(true);
+    expect(isOpen(tracksOf([word('w4', 1)], ['native'])[0], states)).toBe(false);
+    expect(isOpen(tracksOf([word('w4', 1)], ['target'])[0], states)).toBe(true);
+  });
+
+  it('counts a track as learned from box 4, or when it is done', () => {
+    const tracks = tracksOf([word('w1', 1), word('w2', 1), grammar('g1', 1)]);
+    const states = replay([
+      review('w1', 'knew', '2026-11-01'),
+      review('w1', 'knew', '2026-11-03'),
+      review('w1', 'knew', '2026-11-07'),
+      review('w1', 'knew', '2026-11-07', 'native'),
+      review('w2', 'done', '2026-11-07', 'native'),
+    ]);
+    expect(isLearned(states.get('w1:target'))).toBe(true);
+    expect(isLearned(states.get('w1:native'))).toBe(false);
+    expect(tally(tracks, states)).toEqual({ total: 5, seen: 3, learned: 2 });
+  });
+});
+
 describe('queues', () => {
   const cards = [word('w1', 1), word('w2', 1), word('w3', 2), word('w4', 3)];
+  const tracks = tracksOf(cards);
 
-  it('plans due cards plus new words up to the daily allowance', () => {
+  it('plans due tracks plus new ones up to the daily allowance', () => {
     const states = replay([
-      { id: 'e1', cardId: 'w3', grade: 'knew', reviewedAt: at('2026-11-14'), firstSide: 'target' },
-      { id: 'e2', cardId: 'w4', grade: 'again', reviewedAt: at('2026-11-16'), firstSide: 'target' },
+      review('w3', 'knew', '2026-11-14'),
+      review('w4', 'again', '2026-11-16'),
     ]);
-    const plan = planReview(cards, states, '2026-11-16', 2);
-    expect(plan.due.map((c) => c.id)).toEqual(['w3']);
-    expect(plan.fresh.map((c) => c.id)).toEqual(['w1']);
+    const plan = planReview(tracks, states, '2026-11-16', 2);
+    expect(ids(plan.due)).toEqual(['w3:target']);
+    expect(ids(plan.fresh)).toEqual(['w1:target']);
   });
 
-  it('builds a stack with due cards first, then new, then the rest', () => {
+  it('brings new tracks lesson by lesson, the native side once it is open', () => {
     const states = replay([
-      { id: 'e1', cardId: 'w2', grade: 'knew', reviewedAt: at('2026-11-14'), firstSide: 'target' },
-      { id: 'e2', cardId: 'w4', grade: 'knew', reviewedAt: at('2026-11-16'), firstSide: 'target' },
+      review('w1', 'knew', '2026-11-14'),
+      review('w2', 'again', '2026-11-14'),
+      review('w4', 'knew', '2026-11-14'),
     ]);
-    const keep = <T>(xs: T[]) => xs;
-    expect(buildStack(cards, states, '2026-11-16', 'all', keep).map((c) => c.id)).toEqual([
-      'w2',
-      'w1',
-      'w3',
-      'w4',
-    ]);
-    expect(buildStack(cards, states, '2026-11-16', 2, keep)).toHaveLength(2);
+    const plan = planReview(tracks, states, '2026-11-16', 10);
+    expect(ids(plan.fresh)).toEqual(['w1:native', 'w3:target', 'w4:native']);
   });
 
-  it('leaves done cards out of the review and out of chosen stacks', () => {
+  it('does not let grammar seen today use up the allowance for new words', () => {
+    const states = replay([review('g1', 'knew', '2026-11-16', 'native')]);
+    const plan = planReview(tracksOf([...cards, grammar('g1', 1)]), states, '2026-11-16', 1);
+    expect(ids(plan.fresh)).toEqual(['w1:target']);
+  });
+
+  it('builds a stack with due tracks first, then new in lesson order, then the rest', () => {
     const states = replay([
-      { id: 'e1', cardId: 'w1', grade: 'knew', reviewedAt: at('2026-11-10'), firstSide: 'target' },
-      { id: 'e2', cardId: 'w1', grade: 'done', reviewedAt: at('2026-11-12'), firstSide: 'target' },
+      review('w2', 'knew', '2026-11-14'),
+      review('w4', 'knew', '2026-11-16'),
+      review('w3', 'knew', '2026-11-15'),
     ]);
-    const plan = planReview(cards, states, '2026-11-16', 1);
+    const target = tracksOf(cards, ['target']);
+    expect(ids(buildStack(target, states, '2026-11-16', 'all', keep))).toEqual([
+      'w2:target',
+      'w1:target',
+      'w3:target',
+      'w4:target',
+    ]);
+    expect(buildStack(target, states, '2026-11-16', 2, keep)).toHaveLength(2);
+  });
+
+  it('puts new native tracks that are not open yet after the open ones', () => {
+    const states = replay([review('w3', 'knew', '2026-11-16')]);
+    const native = tracksOf(cards, ['native']);
+    expect(ids(buildStack(native, states, '2026-11-16', 'all', keep))).toEqual([
+      'w3:native',
+      'w1:native',
+      'w2:native',
+      'w4:native',
+    ]);
+  });
+
+  it('orders the new tracks of a mixed stack by lesson, then the ones not open yet', () => {
+    const mixed = tracksOf([word('w1', 2), word('w2', 1)]);
+    const states = replay([review('w1', 'knew', '2026-11-16'), review('w2', 'knew', '2026-11-16')]);
+    expect(ids(buildStack(mixed, states, '2026-11-16', 'all', keep))).toEqual([
+      'w2:native',
+      'w1:native',
+      'w1:target',
+      'w2:target',
+    ]);
+    expect(ids(buildStack(mixed, new Map(), '2026-11-16', 3, keep))).toEqual([
+      'w2:target',
+      'w1:target',
+      'w2:native',
+    ]);
+  });
+
+  it('leaves done tracks out of the review and out of chosen stacks', () => {
+    const states = replay([review('w1', 'knew', '2026-11-10'), review('w1', 'done', '2026-11-12')]);
+    const plan = planReview(tracks, states, '2026-11-16', 2);
     expect(plan.due).toEqual([]);
-    expect(plan.fresh.map((c) => c.id)).toEqual(['w2']);
-    const keep = <T>(xs: T[]) => xs;
-    expect(buildStack(cards, states, '2026-11-16', 'all', keep).map((c) => c.id)).toEqual([
-      'w2',
-      'w3',
-      'w4',
-    ]);
+    expect(ids(plan.fresh)).toEqual(['w2:target', 'w1:native']);
+    expect(ids(buildStack(tracksOf(cards, ['target']), states, '2026-11-16', 'all', keep))).toEqual(
+      ['w2:target', 'w3:target', 'w4:target'],
+    );
   });
 });

@@ -29,12 +29,6 @@ export function gradeHint(state: CardState, grade: Grade): string {
   return grade === 'done' ? 'never again' : intervalLabel(intervalFor(state, grade));
 }
 
-export function frontSideFor(card: Card, choice: FirstSideChoice, index: number): Side {
-  if (card.kind === 'grammar') return card.promptSide;
-  if (choice === 'mix') return index % 2 === 0 ? 'target' : 'native';
-  return choice;
-}
-
 /**
  * Both faces of a card and what shows under it once turned: a word's note, or a grammar
  * card's rule and topic. A word is only its text; a grammar card carries its task as a label.

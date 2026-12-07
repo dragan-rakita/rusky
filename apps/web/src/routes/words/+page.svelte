@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Search } from '@lucide/svelte';
-  import { plainText } from '@rusky/core';
+  import { Check, Search } from '@lucide/svelte';
+  import { MAX_BOX, plainText, SIDES, trackId, type Side, type WordCard } from '@rusky/core';
   import { content } from '$lib/modules/content/content.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
   import { newId, progress } from '$lib/modules/progress/progress.svelte';
@@ -30,20 +30,38 @@
       .filter((s) => s.words.length > 0);
   });
 
-  const boxOf = (id: string) => {
-    const s = progress.states.get(id);
-    return s?.reviews ? s.box : 0;
-  };
+  const direction = (side: Side) =>
+    side === 'target'
+      ? `${content.targetCode} → ${content.nativeCode}`
+      : `${content.nativeCode} → ${content.targetCode}`;
 
-  /** A word marked done goes back to box 1, due tomorrow. */
-  function bringBack(cardId: string) {
-    void progress.record({
-      id: newId(),
-      cardId,
-      grade: 'again',
-      reviewedAt: Date.now(),
-      firstSide: 'target',
+  /** A word's box from each side: 0 before its first review. */
+  const meters = (w: WordCard) =>
+    SIDES.map((side) => {
+      const s = progress.states.get(trackId(w.id, side));
+      return { side, box: s?.box ?? 0, done: !!s?.done };
     });
+
+  const describe = (m: ReturnType<typeof meters>) =>
+    m
+      .map(
+        ({ side, box, done }) =>
+          `${direction(side)}: ${done ? 'done' : box ? `box ${box} of ${MAX_BOX}` : 'not started'}`,
+      )
+      .join(', ');
+
+  /** Each side marked done goes back to box 1, due tomorrow. */
+  function bringBack(w: WordCard) {
+    for (const m of meters(w)) {
+      if (!m.done) continue;
+      void progress.record({
+        id: newId(),
+        cardId: w.id,
+        grade: 'again',
+        reviewedAt: Date.now(),
+        firstSide: m.side,
+      });
+    }
   }
 </script>
 
@@ -92,6 +110,16 @@
     {/each}
   </div>
 
+  <p class="mx-5 mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
+    {#each SIDES as side (side)}
+      <span class="flex items-center gap-1.5">
+        <BoxMeter box={3} {side} />
+        {direction(side)}
+      </span>
+    {/each}
+    <span>✓ done</span>
+  </p>
+
   <div
     class={[
       'contents lg:mt-4 lg:block lg:px-5',
@@ -115,6 +143,7 @@
         </div>
         <ul class="overflow-hidden rounded-[14px] border border-line bg-card">
           {#each s.words as w, i (w.id)}
+            {@const m = meters(w)}
             <li
               class={[
                 'flex min-h-[52px] items-center gap-3 px-3.5 py-2',
@@ -133,21 +162,30 @@
               >
                 {w.native}
               </span>
-              {#if progress.states.get(w.id)?.done}
+              {#snippet rows()}
+                {#if m.every((row) => row.done)}
+                  <span class="flex w-7 justify-center text-muted">
+                    <Check size={18} strokeWidth={3} aria-hidden="true" />
+                  </span>
+                {:else}
+                  <span class="flex flex-col gap-[3px]">
+                    {#each m as row (row.side)}
+                      <BoxMeter {...row} />
+                    {/each}
+                  </span>
+                {/if}
+              {/snippet}
+              {#if m.some((row) => row.done)}
                 <button
                   type="button"
-                  onclick={() => bringBack(w.id)}
-                  aria-label="Done. Bring {plainText(w.target)} back to practice"
-                  class="-my-1 -mr-1.5 flex h-11 shrink-0 items-center px-1.5"
+                  onclick={() => bringBack(w)}
+                  aria-label="{describe(m)}. Bring {plainText(w.target)} back to practice"
+                  class="-mx-1.5 -my-1 flex h-11 shrink-0 items-center px-1.5"
                 >
-                  <span
-                    class="rounded-full border-[1.5px] border-dashed border-strong px-2 py-0.5 text-xs font-semibold text-muted"
-                  >
-                    Done
-                  </span>
+                  {@render rows()}
                 </button>
               {:else}
-                <BoxMeter box={boxOf(w.id)} />
+                <span role="img" aria-label={describe(m)} class="shrink-0">{@render rows()}</span>
               {/if}
             </li>
           {/each}

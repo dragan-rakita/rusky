@@ -1,5 +1,6 @@
 import { parseCsvRecords } from './csv';
 import { parseGap } from './gap';
+import { SIDES } from './tracks';
 import type {
   GrammarCard,
   GrammarMode,
@@ -10,7 +11,6 @@ import type {
   WordCard,
 } from './types';
 
-const SIDES: Side[] = ['target', 'native'];
 const MODES: GrammarMode[] = ['flip', 'gap'];
 
 export class ContentError extends Error {}
