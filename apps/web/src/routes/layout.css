@@ -44,8 +44,10 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
-  /* The phone's tab bar floats this far above the bottom edge; --tab-top is where it ends. */
-  --tab-gap: max(0.75rem, var(--safe-bottom) - 0.5rem);
+  /* The phone's tab bar floats this far above the bottom edge; --tab-top is where it ends.
+     A fixed distance that clears the home indicator: the safe-area inset comes and goes on an
+     iPhone, and a gap built on it moved the bar. */
+  --tab-gap: 1.25rem;
   --tab-top: calc(var(--tab-gap) + 4rem);
 }
 

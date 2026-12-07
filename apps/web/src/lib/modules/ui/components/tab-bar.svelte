@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { auth } from '$lib/modules/auth/auth.svelte';
-  import { NAV_TABS, PROFILE_TAB } from '../constants';
+  import { NAV_TABS, PROFILE_TAB, TAB_SCROLL_SLACK } from '../constants';
 
   const path = $derived(page.url.pathname);
   const onProfile = $derived(PROFILE_TAB.match(path));
@@ -10,14 +11,35 @@
   const activeIndex = $derived(
     onProfile ? NAV_TABS.length : NAV_TABS.findIndex((t) => t.match(path)),
   );
+
+  let compact = $state(false);
+  let lastY = 0;
+
+  function onScroll() {
+    const end = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+    // An iPhone reports positions past either end while the page bounces.
+    const y = Math.min(Math.max(window.scrollY, 0), end);
+    if (y === 0) compact = false;
+    else if (Math.abs(y - lastY) < TAB_SCROLL_SLACK) return;
+    else compact = y > lastY;
+    lastY = y;
+  }
+
+  // Going back restores the old scroll position, which is not the reader scrolling down.
+  afterNavigate(() => {
+    compact = false;
+    lastY = window.scrollY;
+  });
 </script>
+
+<svelte:window onscroll={onScroll} />
 
 {#snippet tab(href: string, label: string, active: boolean, icon: Snippet)}
   <a
     {href}
     aria-current={active ? 'page' : undefined}
     class={[
-      'group relative flex h-full flex-col items-center justify-center gap-1 rounded-full text-[11px] leading-none',
+      'group relative flex h-full flex-col items-center justify-center rounded-full text-[11px] leading-none',
       active ? 'font-semibold text-ink' : 'font-medium text-soft',
     ]}
   >
@@ -26,16 +48,26 @@
     >
       {@render icon()}
     </span>
-    {label}
+    <span
+      class={[
+        'overflow-hidden transition-[max-height,margin,opacity] duration-300 motion-reduce:transition-none',
+        compact ? 'mt-0 max-h-0 opacity-0' : 'mt-1 max-h-3 opacity-100',
+      ]}
+    >
+      {label}
+    </span>
   </a>
 {/snippet}
 
 <nav
   aria-label="Main"
-  class="pointer-events-none fixed inset-x-0 bottom-(--tab-gap) z-20 px-4 lg:hidden"
+  class="pointer-events-none fixed inset-x-0 bottom-(--tab-gap) z-20 flex justify-center px-4 lg:hidden"
 >
   <div
-    class="glass pointer-events-auto relative mx-auto grid h-16 max-w-[420px] auto-cols-fr grid-flow-col rounded-full p-1"
+    class={[
+      'glass pointer-events-auto relative grid max-w-[420px] auto-cols-fr grid-flow-col rounded-full p-1 transition-[width,height] duration-300 ease-[cubic-bezier(0.3,1.1,0.5,1)] motion-reduce:transition-none',
+      compact ? 'h-12 w-58' : 'h-16 w-full',
+    ]}
   >
     {#if activeIndex >= 0}
       <span

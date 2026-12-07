@@ -23,6 +23,9 @@ export const NAV_TABS = [
   },
 ];
 
+/** How far the page has to move before the tab bar shrinks or grows back, in pixels. */
+export const TAB_SCROLL_SLACK = 8;
+
 /** The last tab on the phone, shown as the user's initial; the sidebar keeps it at the bottom. */
 export const PROFILE_TAB = {
   href: '/profile',
