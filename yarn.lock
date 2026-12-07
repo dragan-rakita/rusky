@@ -2349,7 +2349,7 @@ baseline-browser-mapping@^2.11.33:
   resolved "https://registry.yarnpkg.com/baseline-browser-mapping/-/baseline-browser-mapping-2.11.37.tgz#a6170da13a37d1423bec6e99bcd7889a9db77036"
   integrity sha512-QYph+vfurmaxhNwi9FprfmtkT5cx2Keg8FzZ0vnjO8ukscIybVyZGMFwdllKGlTI6qyU8ck43OM9UXh+IFJihQ==
 
-better-auth@~1.4.22:
+better-auth@1.4.22:
   version "1.4.22"
   resolved "https://registry.yarnpkg.com/better-auth/-/better-auth-1.4.22.tgz#9270e7abbf73e7881905c86d9021bf51ca2abb23"
   integrity sha512-CXQ7ZLDkf/I9iaVTNuejJ7FlWal50hRPIv1n0lqMipvthEoMx+2RQyNXUvzGRjltSe5d9rcZPI3IxdtS1A5+YA==
