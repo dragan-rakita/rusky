@@ -1,4 +1,5 @@
 import { Layers, List, SlidersHorizontal, Table2 } from '@lucide/svelte';
+import type { Gender } from '@rusky/core';
 
 /** Routes that show the bottom tab bar; practice and forms take the whole screen. */
 export const TAB_ROUTES = ['/', '/words', '/grammar', '/grammar/[slug]', '/profile'];
@@ -43,11 +44,15 @@ export const SIDEBAR_LINKS = [
   },
 ];
 
-/** Languages on the way, shown as not started until their content folder exists. */
-export const PLANNED_LANGUAGES = [
-  { code: 'de', name: 'Deutsch', english: 'German' },
-  { code: 'en', name: 'English', english: 'English' },
-];
+/** Languages on the way, shown as not started until `content/languages.json` lists them. */
+export const PLANNED_LANGUAGES = [{ code: 'en', name: 'English', english: 'English' }];
+
+/** The colour of a noun's article, by its gender. */
+export const GENDER_TEXT: Record<Gender, string> = {
+  m: 'text-masc',
+  f: 'text-fem',
+  n: 'text-neut',
+};
 
 /** The small outlined button at the end of a profile row. */
 export const PROFILE_ACTION =

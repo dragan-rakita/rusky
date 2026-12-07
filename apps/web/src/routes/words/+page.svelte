@@ -5,7 +5,7 @@
   import { sessionUrl } from '$lib/modules/practice/session';
   import { newId, progress } from '$lib/modules/progress/progress.svelte';
   import BoxMeter from '$lib/modules/ui/components/box-meter.svelte';
-  import Stressed from '$lib/modules/ui/components/stressed.svelte';
+  import WordText from '$lib/modules/ui/components/word-text.svelte';
 
   let query = $state('');
   let lesson = $state<number | 'all'>('all');
@@ -82,7 +82,7 @@
       <input
         type="search"
         bind:value={query}
-        placeholder="Search {content.language.english}, Serbian or English"
+        placeholder="Search {content.language.english}, {content.language.nativeEnglish} or English"
         class="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted"
       />
     </label>
@@ -154,7 +154,10 @@
                 lang={content.language.code}
                 class="max-w-[58%] shrink-0 text-[17px] font-semibold"
               >
-                <Stressed text={w.target} />
+                <WordText text={w.target} gender={w.gender} />
+                {#if w.plural}
+                  <span class="block text-[13px] font-normal text-muted">Pl. {w.plural}</span>
+                {/if}
               </span>
               <span
                 lang={content.language.native}
@@ -192,7 +195,13 @@
         </ul>
       </section>
     {:else}
-      <p class="mx-5 mt-6 text-center text-[15px] text-muted lg:mt-4">No word matches “{query}”.</p>
+      <p class="mx-5 mt-6 text-center text-[15px] text-muted lg:mt-4">
+        {#if content.level.words.length}
+          No word matches “{query}”.
+        {:else}
+          No {content.language.english} words yet. Claude adds them during a lesson.
+        {/if}
+      </p>
     {/each}
   </div>
 </div>

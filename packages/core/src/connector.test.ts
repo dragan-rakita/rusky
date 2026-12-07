@@ -54,6 +54,7 @@ describe('content files', () => {
     expect(grammarCardId('ru', 'a1', 5, 31)).toBe('ru-a1-g-05-31');
     expect(idNumber('ru-a1-w-170')).toBe(170);
     expect(slugify('"I have"')).toBe('i-have');
+    expect(slugify('Präsens: regelmäßige Verben')).toBe('prasens-regelmaßige-verben');
   });
 });
 

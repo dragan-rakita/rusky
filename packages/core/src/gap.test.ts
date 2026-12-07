@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { checkGap, fillGap, normalizeAnswer, parseGap, parseLevelFiles } from './index';
+import registry from '../../../content/languages.json';
+import {
+  checkGap,
+  fillGap,
+  normalizeAnswer,
+  parseGap,
+  parseLanguages,
+  parseLevelFiles,
+} from './index';
+
+const [ru, de] = parseLanguages(registry);
 
 describe('gap sentences', () => {
   it('splits a sentence around its one gap', () => {
@@ -21,18 +31,48 @@ describe('gap sentences', () => {
   });
 
   it('ignores stress marks, case, ё and outer punctuation', () => {
-    expect(normalizeAnswer(' Ещё. ')).toBe('еще');
-    expect(normalizeAnswer('чита́ю')).toBe('читаю');
-    expect(checkGap('читаю', ['чита́ю'])).toBe('right');
-    expect(checkGap('Читаю!', ['чита́ю'])).toBe('right');
-    expect(checkGap('нового', ['но́вого', 'но́вый'])).toBe('right');
+    expect(normalizeAnswer(' Ещё. ', ru)).toBe('еще');
+    expect(normalizeAnswer('чита́ю', ru)).toBe('читаю');
+    expect(checkGap('читаю', ['чита́ю'], ru)).toBe('right');
+    expect(checkGap('Читаю!', ['чита́ю'], ru)).toBe('right');
+    expect(checkGap('нового', ['но́вого', 'но́вый'], ru)).toBe('right');
   });
 
   it('calls one letter off close, and anything else wrong', () => {
-    expect(checkGap('читаб', ['чита́ю'])).toBe('close');
-    expect(checkGap('читает', ['чита́ю'])).toBe('wrong');
-    expect(checkGap('ем', ['ел'])).toBe('wrong');
-    expect(checkGap('', ['чита́ю'])).toBe('wrong');
+    expect(checkGap('читаб', ['чита́ю'], ru)).toBe('close');
+    expect(checkGap('читает', ['чита́ю'], ru)).toBe('wrong');
+    expect(checkGap('ем', ['ел'], ru)).toBe('wrong');
+    expect(checkGap('', ['чита́ю'], ru)).toBe('wrong');
+    expect(checkGap('синии', ['си́ний'], ru)).toBe('close');
+  });
+
+  it('checks German without case or outer punctuation, with ss for ß', () => {
+    expect(normalizeAnswer('  Straße. ', de)).toBe('strasse');
+    expect(normalizeAnswer('STRASSE', de)).toBe('strasse');
+    expect(checkGap('Strasse', ['Straße'], de)).toBe('right');
+    expect(checkGap('straße', ['Straße'], de)).toBe('right');
+    expect(checkGap(' wohne! ', ['wohne'], de)).toBe('right');
+    expect(checkGap('heisst', ['heißt'], de)).toBe('right');
+  });
+
+  it('keeps German umlauts: a missing one is wrong, not a typo', () => {
+    expect(normalizeAnswer('Schön', de)).toBe('schön');
+    expect(normalizeAnswer('scho\u0308n', de)).toBe('schön');
+    expect(checkGap('schon', ['schön'], de)).toBe('wrong');
+    expect(checkGap('Mutter', ['Mütter'], de)).toBe('wrong');
+    expect(checkGap('schön', ['schon'], de)).toBe('wrong');
+    expect(checkGap('schön', ['schön'], de)).toBe('right');
+    expect(checkGap('wohnst', ['wohnt'], de)).toBe('close');
+    expect(checkGap('Cafe', ['Café'], de)).toBe('wrong');
+  });
+
+  it('takes the alternatives after | in German as in Russian', () => {
+    const gap = parseGap('Ich [heiße | bin] Anna.');
+    expect(gap?.answers).toEqual(['heiße', 'bin']);
+    expect(checkGap('heisse', gap!.answers, de)).toBe('right');
+    expect(checkGap('Bin', gap!.answers, de)).toBe('right');
+    expect(checkGap('ist', gap!.answers, de)).toBe('wrong');
+    expect(fillGap('Ich [heiße | bin] Anna.')).toBe('Ich heiße Anna.');
   });
 
   it('reads gap cards from the content files', () => {

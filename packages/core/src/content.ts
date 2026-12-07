@@ -1,7 +1,10 @@
 import { parseCsvRecords } from './csv';
+import { ContentError } from './errors';
 import { parseGap } from './gap';
+import { GENDERS } from './languages';
 import { SIDES } from './tracks';
 import type {
+  Gender,
   GrammarCard,
   GrammarMode,
   GrammarTopicSource,
@@ -12,8 +15,6 @@ import type {
 } from './types';
 
 const MODES: GrammarMode[] = ['flip', 'gap'];
-
-export class ContentError extends Error {}
 
 function fail(file: string, message: string): never {
   throw new ContentError(`Content error in ${file}: ${message}`);
@@ -42,6 +43,10 @@ export function parseLevelFiles(files: LevelFiles, language: string, level: stri
     const lesson = Number(r.lesson);
     if (!Number.isInteger(lesson)) fail('words.csv', `${r.id} has no lesson`);
     if (!r.target || !r.native) fail('words.csv', `${r.id} is missing a side`);
+    const gender = (r.gender ?? '') as Gender | '';
+    if (gender && !GENDERS.includes(gender)) {
+      fail('words.csv', `${r.id} has gender "${gender}"; it is m, f or n`);
+    }
     return {
       kind: 'word',
       id: r.id,
@@ -51,6 +56,8 @@ export function parseLevelFiles(files: LevelFiles, language: string, level: stri
       native: r.native,
       english: r.english,
       note: r.note,
+      ...(gender ? { gender } : {}),
+      ...(r.plural ? { plural: r.plural } : {}),
     };
   });
 
@@ -160,11 +167,16 @@ export function slugify(title: string): string {
   return title
     .toLowerCase()
     .normalize('NFKD')
+    .replace(/\p{Mark}/gu, '')
     .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
     .replace(/^-+|-+$/g, '');
 }
 
-/** Card ids: `ru-a1-w-170` for words, `ru-a1-g-05-31` for grammar cards. Never reused. */
+/**
+ * Card ids: `ru-a1-w-170` for words, `ru-a1-g-05-31` for grammar cards, and with a
+ * sub-level `de-a1.1-w-001`. The language and level in front keep two levels' ids apart.
+ * Never reused.
+ */
 export function wordId(language: string, level: string, n: number): string {
   return `${language}-${level}-w-${String(n).padStart(3, '0')}`;
 }

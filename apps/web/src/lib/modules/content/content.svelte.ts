@@ -32,7 +32,7 @@ class ContentStore {
   level = $derived(
     this.levels[`${this.language.code}/${settings.values.level}`] ??
       this.levels[`${this.language.code}/${this.levelCodes[0]}`] ??
-      emptyLevel(this.language.code, settings.values.level),
+      emptyLevel(this.language.code, this.language.levels[0]),
   );
   cards = $derived<Card[]>([...this.level.words, ...this.level.grammarCards]);
   tracks = $derived(tracksOf(this.cards));

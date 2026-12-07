@@ -1,4 +1,6 @@
 export * from './types';
+export * from './errors';
+export * from './languages';
 export * from './stress';
 export * from './csv';
 export * from './dates';

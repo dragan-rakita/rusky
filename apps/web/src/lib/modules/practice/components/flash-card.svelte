@@ -1,5 +1,6 @@
 <script lang="ts">
   import Stressed from '$lib/modules/ui/components/stressed.svelte';
+  import WordText from '$lib/modules/ui/components/word-text.svelte';
   import { cardTextSize } from '../faces';
 
   let {
@@ -65,7 +66,20 @@
           ]}
           style:font-size="{cardTextSize(face.text)}cqw"
         >
-          <span><Stressed text={face.text} stress={face.side === 'target'} /></span>
+          <span>
+            {#if face.gender}
+              <WordText text={face.text} gender={face.gender} />
+            {:else}
+              <Stressed text={face.text} stress={face.side === 'target'} />
+            {/if}
+            {#if face.plural}
+              <span
+                class="mt-[0.3em] block text-[max(0.42em,13px)] font-medium tracking-normal text-muted"
+              >
+                Pl. {face.plural}
+              </span>
+            {/if}
+          </span>
         </span>
       </span>
     {/each}

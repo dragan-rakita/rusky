@@ -3,6 +3,9 @@ type CardFace = {
   label?: string;
   text: string;
   lang: string;
+  /** A word's target face: the gender that colours its article, and the plural under it. */
+  gender?: import('@rusky/core').Gender;
+  plural?: string;
 };
 
 type CardDetail = {

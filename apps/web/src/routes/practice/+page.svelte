@@ -79,7 +79,11 @@
   function checkTyped(e?: SubmitEvent) {
     e?.preventDefault();
     if (!gapCard || gapResult || !typed.trim()) return;
-    gapResult = checkGap(typed, parseGap(gapCard.prompt)?.answers ?? [gapCard.answer]);
+    gapResult = checkGap(
+      typed,
+      parseGap(gapCard.prompt)?.answers ?? [gapCard.answer],
+      content.language,
+    );
     flipped = true;
     gapInput?.blur();
   }

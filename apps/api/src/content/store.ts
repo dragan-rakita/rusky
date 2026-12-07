@@ -3,15 +3,20 @@ import { marked } from 'marked';
 import {
   buildLevel,
   fillGap,
+  foreignScript,
   grammarCardId,
   idNumber,
+  nativeScript,
   normalizeAnswer,
   parseGap,
-  plainText,
   slugify,
+  splitArticle,
   wordId,
+  wordKey,
+  type Gender,
   type GrammarCard,
   type GrammarMode,
+  type Language,
   type LevelContent,
   type LevelSources,
   type Side,
@@ -19,7 +24,7 @@ import {
 } from '@rusky/core';
 import { db } from '../db';
 import { contentState, grammarCard, grammarTopic, lesson, word } from '../db/schema';
-import { seedSources } from './files';
+import { languageOf, seedSources } from './files';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -28,6 +33,37 @@ export type Scope = { userId: string; language: string; level: string };
 export class ContentProblem extends Error {}
 
 const render = (md: string) => marked.parse(md, { async: false, gfm: true });
+
+function langOf(s: Scope): Language {
+  const lang = languageOf(s.language);
+  if (!lang) throw new ContentProblem(`Unknown language "${s.language}".`);
+  return lang;
+}
+
+/** Refuses text for the native side that is in another script, naming all of it at once. */
+function requireNativeScript(lang: Language, field: string, texts: (string | undefined)[]) {
+  const wrong = texts.filter((t): t is string => !!t && !!foreignScript(t, lang));
+  if (!wrong.length) return;
+  const own = nativeScript(lang);
+  const one = wrong.length === 1;
+  throw new ContentProblem(
+    `${lang.english} (${lang.code}) cards have ${lang.nativeEnglish} in ${own} script, but ` +
+      `${field} ${wrong.map((t) => `"${t}"`).join(', ')} ${one ? 'has' : 'have'} ` +
+      `${foreignScript(wrong[0], lang)} letters. Nothing was saved: write ` +
+      `${one ? 'it' : 'them'} in ${own} script and send again.`,
+  );
+}
+
+/** A noun written with an article cannot carry another article's gender. */
+function requireArticleGender(lang: Language, target: string, gender: Gender | '' | undefined) {
+  const noun = gender ? splitArticle(target.trim(), lang) : null;
+  if (noun && noun.gender !== gender) {
+    throw new ContentProblem(
+      `"${target.trim()}" is written with ${noun.article}, the article of gender ` +
+        `${noun.gender}, but gender ${gender} was given. Nothing was saved.`,
+    );
+  }
+}
 
 const inLevel = <T extends typeof word | typeof grammarCard | typeof lesson | typeof grammarTopic>(
   table: T,
@@ -50,6 +86,8 @@ function insertSources(tx: Tx, userId: string, src: LevelSources) {
         native: w.native,
         english: w.english,
         note: w.note,
+        gender: w.gender ?? '',
+        plural: w.plural ?? '',
       })
       .onConflictDoNothing()
       .run();
@@ -122,6 +160,8 @@ const toWord = (r: typeof word.$inferSelect): WordCard => ({
   native: r.native,
   english: r.english,
   note: r.note,
+  ...(r.gender ? { gender: r.gender } : {}),
+  ...(r.plural ? { plural: r.plural } : {}),
 });
 
 const toGrammarCard = (r: typeof grammarCard.$inferSelect): GrammarCard => ({
@@ -182,14 +222,22 @@ export function levelSources(s: Scope): LevelSources {
 /** Every level the account has, rendered as the app shows it. */
 export function loadAllLevels(userId: string): { version: number; levels: Record<string, LevelContent> } {
   const version = ensureContent(userId);
-  const pairs = db
-    .selectDistinct({ language: lesson.language, level: lesson.level })
-    .from(lesson)
-    .where(eq(lesson.userId, userId))
-    .all();
+  // A level exists once it has a lesson or a grammar topic, whichever comes first.
+  const pairs = [
+    ...db
+      .selectDistinct({ language: lesson.language, level: lesson.level })
+      .from(lesson)
+      .where(eq(lesson.userId, userId))
+      .all(),
+    ...db
+      .selectDistinct({ language: grammarTopic.language, level: grammarTopic.level })
+      .from(grammarTopic)
+      .where(eq(grammarTopic.userId, userId))
+      .all(),
+  ];
   const levels: Record<string, LevelContent> = {};
   for (const p of pairs) {
-    levels[`${p.language}/${p.level}`] = buildLevel(levelSources({ userId, ...p }), render);
+    levels[`${p.language}/${p.level}`] ??= buildLevel(levelSources({ userId, ...p }), render);
   }
   return { version, levels };
 }
@@ -202,9 +250,19 @@ export type NewWord = {
   english?: string;
   category?: string;
   note?: string;
+  /** Kept only for a language with articles; an empty string clears it. */
+  gender?: Gender | '';
+  plural?: string;
 };
 
 export function addWords(s: Scope, lessonNumber: number, lessonTitle: string | undefined, items: NewWord[]) {
+  const lang = langOf(s);
+  requireNativeScript(
+    lang,
+    'native',
+    items.map((i) => i.native),
+  );
+  for (const item of items) requireArticleGender(lang, item.target, item.gender);
   return change(s.userId, (tx) => {
     const existingLesson = tx
       .select()
@@ -226,13 +284,13 @@ export function addWords(s: Scope, lessonNumber: number, lessonTitle: string | u
     }
 
     const current = tx.select().from(word).where(inLevel(word, s)).all();
-    const byText = new Map(current.map((w) => [plainText(w.target), w]));
+    const byText = new Map(current.map((w) => [wordKey(w.target, lang), w]));
     let next = Math.max(0, ...current.map((w) => idNumber(w.id))) + 1;
 
     const added: { id: string; target: string }[] = [];
     const skipped: { target: string; existingId: string; lesson: number }[] = [];
     for (const item of items) {
-      const key = plainText(item.target.trim());
+      const key = wordKey(item.target, lang);
       const dup = byText.get(key);
       if (dup) {
         skipped.push({ target: item.target, existingId: dup.id, lesson: dup.lesson });
@@ -247,6 +305,8 @@ export function addWords(s: Scope, lessonNumber: number, lessonTitle: string | u
         native: item.native.trim(),
         english: item.english?.trim() ?? '',
         note: item.note?.trim() ?? '',
+        gender: lang.articles ? (item.gender ?? '') : ('' as const),
+        plural: lang.articles ? (item.plural?.trim() ?? '') : '',
       };
       tx.insert(word).values(row).run();
       byText.set(key, { ...row, createdAt: new Date(), updatedAt: new Date() });
@@ -257,9 +317,17 @@ export function addWords(s: Scope, lessonNumber: number, lessonTitle: string | u
 }
 
 export function updateWord(s: Scope, id: string, patch: Partial<NewWord> & { lesson?: number }) {
+  const lang = langOf(s);
+  requireNativeScript(lang, 'native', [patch.native]);
+  const fields = { ...patch };
+  if (!lang.articles) {
+    delete fields.gender;
+    delete fields.plural;
+  }
   return change(s.userId, (tx) => {
     const found = tx.select().from(word).where(and(inLevel(word, s), eq(word.id, id))).get();
     if (!found) throw new ContentProblem(`No word with id ${id}.`);
+    requireArticleGender(lang, fields.target ?? found.target, fields.gender ?? found.gender);
     if (patch.lesson !== undefined) {
       const exists = tx
         .select()
@@ -269,10 +337,11 @@ export function updateWord(s: Scope, id: string, patch: Partial<NewWord> & { les
       if (!exists) throw new ContentProblem(`Lesson ${patch.lesson} does not exist.`);
     }
     const set = Object.fromEntries(
-      Object.entries(patch)
+      Object.entries(fields)
         .filter(([, v]) => v !== undefined)
         .map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]),
     );
+    if (!Object.keys(set).length) return toWord(found);
     const updated = tx
       .update(word)
       .set(set)
@@ -369,19 +438,24 @@ export type NewGapDrill = {
 };
 
 /** A gap card's answer is the first one in its brackets; a sentence without one gap is refused. */
-function gapAnswer(sentence: string): string {
+function gapAnswer(sentence: string, lang: Language): string {
   const gap = parseGap(sentence);
   if (!gap) {
     throw new ContentProblem(
-      `"${sentence}" needs exactly one part to type in square brackets, like "Я [чита́ю] кни́гу."`,
+      `"${sentence}" needs exactly one part to type in square brackets, like "${lang.tutor.examples.gap}"`,
     );
   }
   return gap.answers[0];
 }
 
-const gapKey = (sentence: string) => normalizeAnswer(fillGap(sentence));
-
 export function addGrammarCards(s: Scope, topic: number, cards: NewGrammarCard[]) {
+  const lang = langOf(s);
+  requireNativeScript(
+    lang,
+    'translation',
+    cards.map((c) => c.translation),
+  );
+  const gapKey = (sentence: string) => normalizeAnswer(fillGap(sentence), lang);
   return change(s.userId, (tx) => {
     const t = tx
       .select()
@@ -408,7 +482,7 @@ export function addGrammarCards(s: Scope, topic: number, cards: NewGrammarCard[]
     for (const c of cards) {
       const mode = c.mode ?? 'flip';
       const prompt = c.prompt.trim();
-      const answer = mode === 'gap' ? gapAnswer(prompt) : c.answer.trim();
+      const answer = mode === 'gap' ? gapAnswer(prompt, lang) : c.answer.trim();
       if (mode === 'gap') {
         const existingId = gaps.get(gapKey(prompt));
         if (existingId) {
@@ -463,6 +537,8 @@ export function updateGrammarCard(
   id: string,
   patch: Partial<Omit<NewGrammarCard, 'mode'>>,
 ) {
+  const lang = langOf(s);
+  requireNativeScript(lang, 'translation', [patch.translation]);
   return change(s.userId, (tx) => {
     const set: Record<string, string> = Object.fromEntries(
       Object.entries(patch)
@@ -476,7 +552,7 @@ export function updateGrammarCard(
       .get();
     if (before?.mode === 'gap') {
       delete set.answer;
-      if (set.prompt !== undefined) set.answer = gapAnswer(set.prompt);
+      if (set.prompt !== undefined) set.answer = gapAnswer(set.prompt, lang);
     }
     const updated = tx
       .update(grammarCard)

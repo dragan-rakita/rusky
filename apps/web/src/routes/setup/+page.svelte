@@ -102,9 +102,19 @@
                 />
               </span>
             {:else if s.value === 'target'}
-              <MiniCard width={86} side="target" text="соба́ка" class="shadow-lift" />
+              <MiniCard
+                width={86}
+                side="target"
+                text={content.language.samples.target}
+                class="shadow-lift"
+              />
             {:else}
-              <MiniCard width={86} side="native" text="pas" class="shadow-lift" />
+              <MiniCard
+                width={86}
+                side="native"
+                text={content.language.samples.native}
+                class="shadow-lift"
+              />
             {/if}
             <span class="text-sm font-semibold">{s.label}</span>
           </button>

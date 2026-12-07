@@ -1,8 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { localDay, plainText } from '@rusky/core';
-import { languages } from '../content/files';
+import { GENDERS, isLevel, localDay, plainText, type Language } from '@rusky/core';
+import { languageOf, languages } from '../content/files';
 import { levelOverview } from '../content/overview';
 import {
   addGapDrills,
@@ -19,8 +19,6 @@ import {
   type Scope,
 } from '../content/store';
 
-const LEVEL_PATTERN = /^[abc][12]$/;
-
 const json = (data: unknown): CallToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(data) }],
 });
@@ -30,17 +28,38 @@ const problem = (message: string): CallToolResult => ({
   isError: true,
 });
 
+const codes = languages.map((l) => l.code);
+const gendered = languages.filter((l) => l.articles);
+
+/** One rule per language, each under its code: "ru: …. de: …." */
+const perLanguage = (rule: (l: Language) => string | undefined, of = languages) =>
+  of
+    .filter((l) => rule(l))
+    .map((l) => `${l.code}: ${rule(l)}.`)
+    .join(' ');
+
+/** The same example in every language: `"знать → ты", "wohnen → du"`. */
+const examples = (key: keyof Language['tutor']['examples']) =>
+  languages.map((l) => `"${l.tutor.examples[key]}"`).join(', ');
+
+const articleGenders = gendered
+  .flatMap((l) => Object.entries(l.articles ?? {}))
+  .map(([article, gender]) => `${article} = ${gender}`)
+  .join(', ');
+
+const onlyGendered = `Only for ${gendered.map((l) => l.code).join(', ')}; ignored for other languages.`;
+
 const levelArgs = {
   language: z
     .string()
     .optional()
-    .describe(
-      `Language code: ${languages.map((l) => l.code).join(', ')}. Defaults to ${languages[0].code}.`,
-    ),
+    .describe(`Language code: ${codes.join(' or ')}. Defaults to ${codes[0]}.`),
   level: z
     .string()
     .optional()
-    .describe('CEFR level in lower case: a1, a2, b1… Defaults to the first level.'),
+    .describe(
+      `CEFR level in lower case, a1, a2, b1…, or a sub-level of one: a1.1, a1.2, a2.1. Defaults to the language's first level (${languages.map((l) => `${l.code}: ${l.levels[0]}`).join(', ')}).`,
+    ),
 };
 
 const side = z.enum(['target', 'native']);
@@ -49,17 +68,33 @@ const wordFields = {
   target: z
     .string()
     .min(1)
-    .describe('The word or phrase in the language being learned, with stress marks'),
+    .describe(
+      `The word or phrase in the language being learned. ${perLanguage((l) => l.tutor.target)}`,
+    ),
   native: z
     .string()
     .min(1)
-    .describe('The Serbian side, in Cyrillic script and ijekavian (вријеме, not време)'),
+    .describe(
+      `The other side of the card, in the learner's own language. ${perLanguage((l) => l.tutor.native)} The wrong script is refused.`,
+    ),
   english: z.string().optional().describe('A short English gloss'),
   category: z.string().optional().describe('Greetings, Nouns, Verbs, Numbers, Time, Phrases…'),
   note: z
     .string()
     .optional()
     .describe('A short memory aid: gender, an irregular form, a false friend'),
+  gender: z
+    .enum(GENDERS)
+    .optional()
+    .describe(
+      `A noun's gender: m, f or n (${articleGenders}). The app colours the article with it. ${onlyGendered}`,
+    ),
+  plural: z
+    .string()
+    .optional()
+    .describe(
+      `A noun's plural, shown under the word. ${perLanguage((l) => l.tutor.plural, gendered)} ${onlyGendered}`,
+    ),
 };
 
 const cardFields = {
@@ -69,11 +104,19 @@ const cardFields = {
     .describe(
       'Short kind of drill, shown above the prompt: "PRESENT · GROUP 1", "FIX THE MISTAKE"',
     ),
-  prompt: z.string().min(1).describe('The question side: "знать → ты", "Imam auto."'),
+  prompt: z
+    .string()
+    .min(1)
+    .describe(
+      `The question side: ${examples('prompt')}, or a sentence in the learner's own language to say in the one being learned`,
+    ),
   promptSide: side.describe(
-    'target if the prompt is in the language being learned, native if Serbian',
+    "target if the prompt is in the language being learned, native if it is in the learner's own",
   ),
-  answer: z.string().min(1).describe('The answer side: "зна́ешь"'),
+  answer: z
+    .string()
+    .min(1)
+    .describe(`The answer side: ${examples('answer')}`),
   answerSide: side,
   note: z.string().optional().describe('The rule, shown after flipping'),
 };
@@ -89,31 +132,35 @@ const gapFields = {
     .string()
     .min(1)
     .describe(
-      'The whole Russian sentence with stress marks, the part to type in square brackets: "Я [чита́ю] кни́гу." Exactly one gap of one to three words. Other answers that are just as right go in the same brackets after "|".',
+      `The whole sentence in the language being learned, the part to type in square brackets (${examples('gap')}). Exactly one gap of one to three words. Other answers that are just as right go in the same brackets after "|". ${perLanguage((l) => l.tutor.sentence)}`,
     ),
   hint: z
     .string()
     .optional()
     .describe(
-      'Shown in the gap: the form to change ("чита́ть", "но́вый", "моя́ сестра́") or a short cue ("past"). Leave it out when the sentence alone decides the answer.',
+      `Shown in the gap: the form to change (${examples('hint')}) or a short cue ("past"). Leave it out when the sentence alone decides the answer.`,
     ),
   translation: z
     .string()
     .min(1)
-    .describe('The whole sentence in Serbian, Cyrillic ijekavian, so meaning and tense are clear'),
-  note: z.string().optional().describe('The rule, shown after answering: "Group 1: я → ‑ю"'),
+    .describe(
+      `The whole sentence in the learner's own language, so meaning and tense are clear. ${perLanguage((l) => l.tutor.native)} The wrong script is refused.`,
+    ),
+  note: z
+    .string()
+    .optional()
+    .describe(`The rule, shown after answering: ${examples('rule')}`),
 };
 
 function scopeFor(userId: string, language?: string, level?: string): Scope {
-  const lang = languages.find((l) => l.code === (language ?? languages[0].code));
+  const lang = languageOf(language?.trim().toLowerCase() ?? codes[0]);
   if (!lang) {
-    throw new ContentProblem(
-      `Unknown language "${language}". Known: ${languages.map((l) => l.code).join(', ')}.`,
-    );
+    throw new ContentProblem(`Unknown language "${language}". Known: ${codes.join(', ')}.`);
   }
-  const lvl = (level ?? lang.levels[0]).toLowerCase();
-  if (!LEVEL_PATTERN.test(lvl))
-    throw new ContentProblem(`Level must look like a1, a2, b1; got "${level}".`);
+  const lvl = (level ?? lang.levels[0]).trim().toLowerCase();
+  if (!isLevel(lvl)) {
+    throw new ContentProblem(`Level must look like a1, a2, b1 or a1.1, a1.2; got "${level}".`);
+  }
   return { userId, language: lang.code, level: lvl };
 }
 
@@ -161,7 +208,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     {
       title: 'List words',
       description:
-        'Words with their ids, lesson, category, both sides, English and note. Filter by lesson, category or a search (matches either side or the English, ignoring stress marks). Check here before adding words.',
+        "Words with their ids, lesson, category, both sides, English and note, and a noun's gender and plural where the language has articles and they were given. Filter by lesson, category or a search (matches either side or the English, ignoring case and stress marks). Check here before adding words.",
       inputSchema: {
         ...levelArgs,
         lesson: z.number().int().optional(),
@@ -189,7 +236,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     {
       title: 'Add words',
       description:
-        'Adds words to a lesson as new flash cards. A word already in the level (same text, ignoring stress marks) is skipped and reported with its id. Pass lessonTitle to create a new lesson or rename one. Each new word gets a permanent id, which its progress is stored against.',
+        'Adds words to a lesson as new flash cards, in one language and level. A word already in the level (same text, ignoring case and stress marks) is skipped and reported with its id. Pass lessonTitle to create a new lesson or rename one. Each new word gets a permanent id, which its progress is stored against.',
       inputSchema: {
         ...levelArgs,
         lesson: z.number().int().positive(),
@@ -208,7 +255,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     {
       title: 'Correct a word',
       description:
-        'Changes a word in place — a typo, a missing stress mark, a better translation, another lesson. The id and the progress stay. Pass only the fields that change.',
+        'Changes a word in place — a typo, a missing stress mark, a better translation, a gender or plural, another lesson. The id and the progress stay. Pass only the fields that change.',
       inputSchema: {
         ...levelArgs,
         id: z.string(),
@@ -217,6 +264,11 @@ export function registerCardTools(server: McpServer, userId: string) {
         english: wordFields.english,
         category: wordFields.category,
         note: wordFields.note,
+        gender: z
+          .enum([...GENDERS, ''])
+          .optional()
+          .describe(`${wordFields.gender.description} An empty string clears it.`),
+        plural: wordFields.plural,
         lesson: z.number().int().positive().optional(),
       },
       annotations: writes,
@@ -281,8 +333,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     'save_grammar_topic',
     {
       title: 'Save grammar notes',
-      description:
-        "Creates a grammar topic or replaces its notes. The Markdown is the whole topic body (without its '## N. Title' heading): short prose, tables, lists, '### ' subheadings. In tables, bold the part to learn (зна**ю**); it shows in red. Read the topic first when changing one, so nothing the user wrote is lost.",
+      description: `Creates a grammar topic or replaces its notes, in one language and level. The Markdown is the whole topic body (without its '## N. Title' heading): short prose, tables, lists, '### ' subheadings. In tables, bold the part to learn (${examples('bold')}); it shows in red. Read the topic first when changing one, so nothing the user wrote is lost.`,
       inputSchema: {
         ...levelArgs,
         number: z.number().int().positive(),
@@ -290,7 +341,7 @@ export function registerCardTools(server: McpServer, userId: string) {
         summary: z
           .string()
           .optional()
-          .describe('One line for the topic list, e.g. "‑л · ‑ла · ‑ло · ‑ли"'),
+          .describe(`One line for the topic list: ${examples('summary')}`),
         markdown: z.string().min(1),
         slug: z.string().optional().describe('URL name; made from the title when omitted'),
       },
@@ -303,8 +354,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     'add_grammar_cards',
     {
       title: 'Add grammar drill cards',
-      description:
-        'Adds flip cards that drill a grammar topic: one prompt and its answer each, like a conjugation (знать → ты / зна́ешь), a case form, a mistake to fix, a false friend or a sentence to say in Russian.',
+      description: `Adds flip cards that drill a grammar topic: one prompt and its answer each, like a conjugation (${languages.map((l) => `${l.tutor.examples.prompt} / ${l.tutor.examples.answer}`).join(', ')}), a case form, a mistake to fix, a false friend or a sentence to say in the language being learned.`,
       inputSchema: {
         ...levelArgs,
         topic: z.number().int().positive(),
@@ -321,8 +371,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     'add_gap_drills',
     {
       title: 'Add fill-the-gap drills',
-      description:
-        'Adds typed drills to a grammar topic: a Russian sentence with one part missing, which the learner types on their phone; the app checks it, ignoring stress marks, case and ё. Use them for verb forms in a tense, case endings, adjective endings, possessives, numbers with nouns. Write many per topic (20–40), each a short, natural, everyday sentence, using words the user already has where you can. A sentence already in the level is skipped and reported.',
+      description: `Adds typed drills to a grammar topic: a sentence in the language being learned with one part missing, which the learner types on their phone; the app checks it, ignoring case and the punctuation around it. ${perLanguage((l) => l.tutor.check)} Use them for verb forms in a tense, case endings, articles, adjective endings, possessives, numbers with nouns. Write many per topic (20–40), each a short, natural, everyday sentence, using words the user already has where you can. A sentence already in the level is skipped and reported.`,
       inputSchema: {
         ...levelArgs,
         topic: z.number().int().positive(),

@@ -142,6 +142,14 @@
                 {plan.due.length} to review, {plan.fresh.length} new{freshFrom}
               </p>
             </div>
+          {:else if content.tracks.length === 0}
+            <div>
+              <div class="text-[28px] leading-tight font-bold tracking-[-0.02em]">No cards yet</div>
+              <p class="mt-2 text-sm leading-snug text-muted">
+                {content.language.english}
+                {levelName} is empty. Claude adds words and grammar during a lesson.
+              </p>
+            </div>
           {:else}
             <div>
               <div class="text-[28px] leading-tight font-bold tracking-[-0.02em]">
@@ -155,10 +163,13 @@
           <div aria-hidden="true" class="relative h-[66px] w-[92px] shrink-0">
             <MiniCard class="absolute top-[18px] left-2 rotate-[6deg] border-edge" side="none" />
             <MiniCard class="absolute top-3 left-1.5 -rotate-[4deg] border-edge" side="none" />
-            <MiniCard class="absolute top-1.5 left-1 shadow-lift" text="дом" />
+            <MiniCard
+              class="absolute top-1.5 left-1 shadow-lift"
+              text={content.language.samples.today}
+            />
           </div>
         </div>
-        <div class="mt-[18px] flex gap-2.5">
+        <div class={['mt-[18px] flex gap-2.5', content.tracks.length === 0 && 'hidden']}>
           {#if dueCount > 0}
             <a
               href={sessionUrl({ mode: 'review' })}

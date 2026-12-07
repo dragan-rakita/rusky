@@ -1,5 +1,5 @@
 import { ACUTE } from './stress';
-import type { BoxGrade } from './types';
+import type { BoxGrade, Language } from './types';
 
 /** A sentence with one part to type: `Я [чита́ю] кни́гу.`, other right answers after `|`. */
 export type Gap = { before: string; answers: string[]; after: string };
@@ -35,17 +35,20 @@ export function fillGap(sentence: string): string {
   return gap ? gap.before + gap.answers[0] + gap.after : sentence;
 }
 
-/** What counts when comparing a typed answer: no stress marks, case, ё, outer punctuation. */
-export function normalizeAnswer(text: string): string {
-  return text
-    .normalize('NFD')
-    .replaceAll(ACUTE, '')
-    .normalize('NFC')
-    .toLowerCase()
-    .replaceAll('ё', 'е')
-    .replace(/\s+/g, ' ')
-    .replace(/^[\s.,!?;:…"'«»„“”()-]+|[\s.,!?;:…"'«»„“”()-]+$/g, '');
+const OUTER = /^[\s.,!?;:…"'«»„“”()-]+|[\s.,!?;:…"'«»„“”()-]+$/g;
+
+/**
+ * What counts when comparing a typed answer: not case or outer punctuation, not stress
+ * marks where the language has them, and not its equal spellings (ё as е, ß as ss).
+ */
+export function normalizeAnswer(text: string, language: Language): string {
+  let t = language.stress ? text.normalize('NFD').replaceAll(ACUTE, '') : text;
+  t = t.normalize('NFC').toLowerCase();
+  for (const [from, to] of Object.entries(language.fold ?? {})) t = t.replaceAll(from, to);
+  return t.replace(/\s+/g, ' ').replace(OUTER, '');
 }
+
+const withoutMarks = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '');
 
 function editDistance(a: string, b: string): number {
   const x = Array.from(a);
@@ -61,14 +64,20 @@ function editDistance(a: string, b: string): number {
   return prev[y.length];
 }
 
-/** Right, one letter off (a typo, for answers of four letters or more), or wrong. */
-export function checkGap(typed: string, answers: string[]): GapResult {
-  const t = normalizeAnswer(typed);
+/**
+ * Right, one letter off (a typo, for answers of four letters or more), or wrong. Where
+ * the language says so, a letter that only lacks its mark is wrong: schon for schön.
+ */
+export function checkGap(typed: string, answers: string[], language: Language): GapResult {
+  const t = normalizeAnswer(typed, language);
   if (!t) return 'wrong';
-  const wanted = answers.map(normalizeAnswer);
+  const wanted = answers.map((a) => normalizeAnswer(a, language));
   if (wanted.includes(t)) return 'right';
-  if (wanted.some((w) => Array.from(w).length >= 4 && editDistance(t, w) === 1)) return 'close';
-  return 'wrong';
+  const typo = (w: string) =>
+    Array.from(w).length >= 4 &&
+    editDistance(t, w) === 1 &&
+    !(language.exactMarks && withoutMarks(t) === withoutMarks(w));
+  return wanted.some(typo) ? 'close' : 'wrong';
 }
 
 export const GAP_GRADE: Record<GapResult, BoxGrade> = {

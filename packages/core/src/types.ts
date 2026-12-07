@@ -7,6 +7,9 @@ export type Grade = 'again' | 'almost' | 'knew' | 'done';
 /** The grades that keep a card in the boxes. */
 export type BoxGrade = Exclude<Grade, 'done'>;
 
+/** A noun's gender in a language with articles: masculine, feminine, neuter. */
+export type Gender = 'm' | 'f' | 'n';
+
 export type WordCard = {
   kind: 'word';
   id: string;
@@ -16,6 +19,10 @@ export type WordCard = {
   native: string;
   english: string;
   note: string;
+  /** Nouns of a language with articles; its article is drawn in this gender's colour. */
+  gender?: Gender;
+  /** The plural, whole (`die Tische`) or as an ending (`-e`), shown under the word. */
+  plural?: string;
 };
 
 /** `flip`: turn the card over and grade yourself. `gap`: type the missing part of a sentence. */
@@ -77,16 +84,61 @@ export type LevelContent = {
   grammarCards: GrammarCard[];
 };
 
+/** One entry of `content/languages.json`: everything the code knows about a language. */
 export type Language = {
   code: string;
   name: string;
   english: string;
-  /** BCP 47 tag of the language on the other side of the card, e.g. sr-Cyrl. */
+  /**
+   * BCP 47 tag of the language on the other side of the card. Its script subtag decides
+   * what that side may be written in: sr-Cyrl, sr-Latn.
+   */
   native: string;
   nativeName: string;
-  /** Weekday names starting on Sunday, with stress marks. */
+  nativeEnglish: string;
+  /** Weekday names starting on Sunday, written as the language's cards are. */
   weekdays: string[];
+  /** The levels the language starts with; the first is the default. */
   levels: string[];
+  /**
+   * Written with stress marks, a combining acute after the stressed vowel: the app colours
+   * that vowel, and answers, searches and duplicate checks ignore the mark.
+   */
+  stress: boolean;
+  /** Spellings that count as the same in a typed answer: ё as е, ß as ss. */
+  fold?: Record<string, string>;
+  /** A missing or extra diacritic is a wrong answer, never a typo: schon is not schön. */
+  exactMarks?: boolean;
+  /** The articles nouns are written with and the gender each one shows: der → m. */
+  articles?: Record<string, Gender>;
+  /** Words for the small decorative cards in the app. */
+  samples: { today: string; target: string; native: string; grammar: string };
+  tutor: TutorGuide;
+};
+
+/** What the connector tells Claude about writing a language; `examples` are in that language. */
+export type TutorGuide = {
+  /** How a word's target side is written. */
+  target: string;
+  /** How a whole sentence in the language is written. */
+  sentence: string;
+  /** How the native side is written. */
+  native: string;
+  /** What the typed-answer check lets through. */
+  check: string;
+  /** How a noun's plural is given, in a language with articles. */
+  plural?: string;
+  examples: {
+    gap: string;
+    hint: string;
+    prompt: string;
+    answer: string;
+    bold: string;
+    summary: string;
+    rule: string;
+  };
+  /** This language's paragraph of the connector's instructions. */
+  instructions: string;
 };
 
 export type ReviewEvent = {

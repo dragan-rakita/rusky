@@ -5,7 +5,59 @@
     "english": "Russian",
     "native": "sr-Cyrl",
     "nativeName": "Српски (ијекавица)",
+    "nativeEnglish": "Serbian",
     "weekdays": ["воскресе́нье", "понеде́льник", "вто́рник", "среда́", "четве́рг", "пя́тница", "суббо́та"],
-    "levels": ["a1"]
+    "levels": ["a1"],
+    "stress": true,
+    "fold": { "ё": "е" },
+    "samples": { "today": "дом", "target": "соба́ка", "native": "пас", "grammar": "зна́ешь" },
+    "tutor": {
+      "target": "with stress marks, a combining acute accent (U+0301) right after the stressed vowel: хорошо́",
+      "sentence": "with stress marks",
+      "native": "Serbian in Cyrillic script, ijekavian (вријеме, not време)",
+      "check": "stress marks and ё for е are ignored",
+      "examples": {
+        "gap": "Я [чита́ю] кни́гу.",
+        "hint": "чита́ть",
+        "prompt": "знать → ты",
+        "answer": "зна́ешь",
+        "bold": "зна**ю**",
+        "summary": "‑л · ‑ла · ‑ло · ‑ли",
+        "rule": "Group 1: я → ‑ю"
+      },
+      "instructions": "write it with stress marks: a combining acute accent (U+0301) right after the stressed vowel, as in хорошо́ or Здра́вствуйте. ё needs none. The app colours the stressed vowel red. Serbian goes in Cyrillic script (ћирилица), in the ijekavian form: вријеме, дјевојка, лијеп, видјети, гдје, не разумијем, never the ekavian време, девојка, леп and never Latin script."
+    }
+  },
+  {
+    "code": "de",
+    "name": "Deutsch",
+    "english": "German",
+    "native": "sr-Latn",
+    "nativeName": "Srpski (ijekavica)",
+    "nativeEnglish": "Serbian",
+    "weekdays": ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"],
+    "levels": ["a1.1"],
+    "stress": false,
+    "fold": { "ß": "ss" },
+    "exactMarks": true,
+    "articles": { "der": "m", "die": "f", "das": "n" },
+    "samples": { "today": "Haus", "target": "Hund", "native": "pas", "grammar": "wohnst" },
+    "tutor": {
+      "target": "a noun with its article and a capital letter (der Tisch), a verb as its infinitive (wohnen); no stress marks",
+      "sentence": "no stress marks",
+      "native": "Serbian in Latin script, ijekavian (vrijeme, not vreme)",
+      "check": "ss counts as ß, but an umlaut has to be typed (schon is not schön)",
+      "plural": "the whole form (die Tische) or just its ending (-e)",
+      "examples": {
+        "gap": "Ich [wohne] in Wien.",
+        "hint": "wohnen",
+        "prompt": "wohnen → du",
+        "answer": "wohnst",
+        "bold": "wohn**st**",
+        "summary": "‑e · ‑st · ‑t · ‑en",
+        "rule": "Regular verbs: ich → ‑e"
+      },
+      "instructions": "no stress marks. Write a noun with its article and a capital letter (der Tisch) and a verb as its infinitive (wohnen). Give every noun its gender (m, f or n) and its plural (die Tische, or just the ending: -e): the app colours the article by gender (der blue, die red, das green) and shows the plural under the word. Serbian goes in Latin script (latinica), in the ijekavian form: vrijeme, djevojka, lijep, vidjeti, gdje, ne razumijem, never the ekavian vreme, devojka, lep and never Cyrillic script."
+    }
   }
 ]

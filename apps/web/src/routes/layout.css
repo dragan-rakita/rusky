@@ -9,6 +9,7 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* Red is the language being learned, blue the one you speak: the two sides of a card.
+   A noun's article takes its gender's colour: masculine blue, feminine red, neuter green.
    Every other colour is neutral, and dark surfaces carry no tint at all. */
 :root {
   color-scheme: light;
@@ -27,6 +28,9 @@
   --seg-on: #ffffff;
   --target: #d6334a;
   --native: #2f5fc4;
+  --masc: var(--native);
+  --fem: var(--target);
+  --neut: #1a7f45;
   --btn: #161b26;
   --btn-fg: #ffffff;
   --btn-sub: #c9cfd9;
@@ -68,6 +72,7 @@
   --seg-on: #333333;
   --target: #ff5c70;
   --native: #7aa2ff;
+  --neut: #4ecb7f;
   --btn: #f2f2f2;
   --btn-fg: #0a0a0a;
   --btn-sub: #4a4a4a;
@@ -99,6 +104,9 @@
   --color-seg-on: var(--seg-on);
   --color-target: var(--target);
   --color-native: var(--native);
+  --color-masc: var(--masc);
+  --color-fem: var(--fem);
+  --color-neut: var(--neut);
   --color-btn: var(--btn);
   --color-btn-fg: var(--btn-fg);
   --color-btn-sub: var(--btn-sub);

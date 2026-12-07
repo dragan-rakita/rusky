@@ -38,13 +38,12 @@ export function describeCard(card: Card, front: Side, language: Language, level:
 
   if (card.kind === 'word') {
     const back: Side = front === 'target' ? 'native' : 'target';
-    const text = (side: Side) => (side === 'target' ? card.target : card.native);
+    const face = (side: Side): CardFace =>
+      side === 'target'
+        ? { side, text: card.target, lang: langTag(side), gender: card.gender, plural: card.plural }
+        : { side, text: card.native, lang: langTag(side) };
     const details: CardDetail[] = card.note ? [{ key: 'NOTE', value: card.note }] : [];
-    return {
-      front: { side: front, text: text(front), lang: langTag(front) } satisfies CardFace,
-      back: { side: back, text: text(back), lang: langTag(back) } satisfies CardFace,
-      details,
-    };
+    return { front: face(front), back: face(back), details };
   }
 
   const topic = level.topics.find((t) => t.number === card.topic);

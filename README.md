@@ -1,6 +1,6 @@
 # Rusky
 
-Flash cards and grammar for the languages I am learning. Russian A1 first, German later.
+Flash cards and grammar for the languages I am learning: Russian (A1) and German (A1.1), each with its own cards and progress.
 
 Each card has the language being learned on one side and Serbian on the other, in the 7 × 3 shape of my paper cards. Flip it, grade it, and the box system brings it back when it is due. Grammar notes become cards too.
 
@@ -33,6 +33,7 @@ The address is also in the app, under Languages → Claude.
 - Words: `yarn content:import path/to/words.xlsx` turns a tutor-session spreadsheet into `words.csv`. The `#` column is each card's permanent id.
 - Grammar: `content/ru/a1/grammar.md` (one `## N. Title` per topic), `topics.csv` and `grammar-cards.csv`.
 - Lesson titles: `content/ru/a1/lessons.csv`.
+- Languages: `content/languages.json`, one entry per language with its rules (script of the Serbian side, stress marks, articles). German has no starting content: its words and grammar come from lessons with Claude.
 
 The build checks the content and stops on a mistake such as a repeated id.
 

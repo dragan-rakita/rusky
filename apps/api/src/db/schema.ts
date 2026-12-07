@@ -286,6 +286,10 @@ export const word = sqliteTable(
     native: text('native').notNull(),
     english: text('english').notNull().default(''),
     note: text('note').notNull().default(''),
+    gender: text('gender', { enum: ['', 'm', 'f', 'n'] })
+      .notNull()
+      .default(''),
+    plural: text('plural').notNull().default(''),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(now).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
       .default(now)
