@@ -20,7 +20,7 @@ describe('language registry', () => {
   it('lists Russian first, then German, each with its own rules', () => {
     expect(languages.map((l) => l.code)).toEqual(['ru', 'de']);
     expect(ru).toMatchObject({ english: 'Russian', native: 'sr-Cyrl', stress: true });
-    expect(ru.levels).toEqual(['a1']);
+    expect(ru.levels).toEqual(['a1.1']);
     expect(ru.articles).toBeUndefined();
     expect(de).toMatchObject({ english: 'German', native: 'sr-Latn', stress: false });
     expect(de.levels).toEqual(['a1.1']);

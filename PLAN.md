@@ -84,7 +84,7 @@ The canvas is https://claude.ai/artifact/4nrbEFMVp75JNb9WDqbTUb. Read it with th
 1. `yarn run check`, `yarn lint`, `yarn test`, `yarn build`. Run `yarn db:generate` and confirm it reports no schema change; if it writes a migration, delete it and report.
 2. Start a throwaway stack: built API with `DATABASE_URL=<scratch>/test.db PORT=<free> ORIGIN=http://127.0.0.1:<web port> node apps/api/dist/index.js` (migrate the scratch database first, see `AGENTS.md` and `apps/api/.env.example` for the other variables), and `RUSKY_API=http://127.0.0.1:<api port> npx vite dev --port <web port>` in `apps/web`.
 3. With Playwright (path in Task 2), at 390×844, light and dark, with screenshots you look at:
-   - Signed out: `/`, `/words`, `/grammar`, `/practice`, `/setup`, `/profile` all land on `/login`; no word or grammar text is in the page or in the built JS (`grep` the build for a word from `content/ru/a1/words.csv`).
+   - Signed out: `/`, `/words`, `/grammar`, `/practice`, `/setup`, `/profile` all land on `/login`; no word or grammar text is in the page or in the built JS (`grep` the build for a word from `content/ru/a1.1/words.csv`).
    - Create the first account, land on Today with cards. Reload with the API stopped: Today still opens and a card can be graded. Restart the API: the review syncs.
    - Profile: rename, change password (old one stops working, new one works), "Sign out others" with a second browser context, sign out returns to `/login`.
    - Practice: the four buttons, equal heights, Done removes the card from the next review and from a chosen stack, Words brings it back.

@@ -1,11 +1,11 @@
 // Turns the words spreadsheet exported from the tutor sessions into the content CSV.
-// Usage: yarn content:import <words.xlsx> [content/ru/a1/words.csv] [ru-a1-w]
+// Usage: yarn content:import <words.xlsx> [content/ru/a1.1/words.csv] [ru-a1-w]
 // The "#" column becomes the card id, so a number must never be reused for another word:
 // progress is stored against it.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 
-const [, , input, output = 'content/ru/a1/words.csv', prefix = 'ru-a1-w'] = process.argv;
+const [, , input, output = 'content/ru/a1.1/words.csv', prefix = 'ru-a1-w'] = process.argv;
 if (!input) {
   console.error('Usage: yarn content:import <words.xlsx> [output.csv] [id-prefix]');
   process.exit(1);
