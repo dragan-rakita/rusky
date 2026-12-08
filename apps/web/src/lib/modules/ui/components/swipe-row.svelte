@@ -3,7 +3,9 @@
   import type { Snippet } from 'svelte';
   import {
     SWIPE_ACTION_WIDTH,
+    SWIPE_AGAIN,
     SWIPE_COMMIT,
+    SWIPE_DRIFT,
     SWIPE_FULL,
     SWIPE_REST,
     SWIPE_SLOP,
@@ -33,7 +35,15 @@
   let held = $state.raw<{ label: string; icon: LucideIcon }>();
   let start: { x: number; y: number; from: number } | null = null;
   let row = 0;
-  let run: { at: number; x: number; y: number; from: number; pulls?: boolean } | null = null;
+  let run: {
+    at: number;
+    x: number;
+    y: number;
+    from: number;
+    mine?: boolean;
+    done?: boolean;
+    ebb?: { d: number; v: number };
+  } | null = null;
   let rest: ReturnType<typeof setTimeout> | undefined;
   let dragged = false;
 
@@ -49,7 +59,7 @@
 
   function settle(to: boolean) {
     clearTimeout(rest);
-    if (run) run.pulls = false;
+    if (run) run.done = true;
     open = to;
     full = false;
     drag = null;
@@ -58,7 +68,7 @@
 
   function down(e: PointerEvent & { currentTarget: HTMLElement }) {
     if (!e.isPrimary || e.button !== 0 || action?.contains(e.target as Node)) return;
-    if (run?.pulls) settle(past(run.from));
+    if (run?.mine && !run.done) settle(past(run.from));
     if (!shown) held = undefined;
     row = e.currentTarget.offsetWidth;
     start = { x: e.clientX, y: e.clientY, from: shown };
@@ -94,33 +104,68 @@
   }
 
   /**
-   * A two-finger swipe is a run of wheel events that glides on after the fingers lift, and
-   * nothing says where they did: it opens and closes the button, and never presses it.
+   * Whether the fingers are back on the pad while the row no longer follows the swipe: what
+   * glides in after they lift only ever slows down.
    */
-  function wheel(e: WheelEvent) {
+  function again(e: WheelEvent, gap: number) {
+    if (!run?.mine) return false;
+    const stopped = drag === SWIPE_ACTION_WIDTH && run.from < drag && e.deltaX > 0;
+    if (!run.done && !stopped) return false;
+    const d = Math.max(1, Math.abs(e.deltaX));
+    const v = d / Math.max(1, gap);
+    const ebb = run.ebb;
+    if (ebb && d >= SWIPE_AGAIN * ebb.d && v >= SWIPE_AGAIN * ebb.v) return true;
+    run.ebb = { d: Math.min(d, ebb?.d ?? d), v: Math.min(v, ebb?.v ?? v) };
+    return false;
+  }
+
+  function lull() {
+    if (full) act();
+    else if (drag !== null) settle(past(run?.from ?? 0));
+  }
+
+  /**
+   * A two-finger swipe is a run of wheel events that glides on after the fingers lift, and
+   * nothing says where they did. So a swipe from a closed row stops at the button, and only one
+   * that begins with the button out pulls the row on, and presses the button past half the row.
+   */
+  function wheel(e: WheelEvent & { currentTarget: HTMLElement }) {
     if (start) return;
-    if (!run || e.timeStamp - run.at > SWIPE_REST) run = { at: 0, x: 0, y: 0, from: shown };
+    const gap = run ? e.timeStamp - run.at : Infinity;
+    if (!run || gap > SWIPE_REST || again(e, gap)) {
+      run = { at: 0, x: 0, y: 0, from: shown };
+      row = e.currentTarget.offsetWidth;
+    }
     run.at = e.timeStamp;
-    if (run.pulls === false) return;
-    if (run.pulls === undefined) {
+    if (run.mine === false) return;
+    if (run.done) {
+      if (run.mine) e.preventDefault();
+      return;
+    }
+    clearTimeout(rest);
+    rest = setTimeout(lull, SWIPE_REST);
+    if (!run.mine) {
       run.x += e.deltaX;
       run.y += e.deltaY;
-      // A swipe right on a closed row stays the browser's, which goes back a page with it.
-      const mine = Math.abs(run.x) > Math.abs(run.y) && (run.from > 0 || run.x > 0);
-      if (Math.abs(run.x) + Math.abs(run.y) < SWIPE_SLOP) {
-        if (mine) e.preventDefault();
+      // The browser takes the whole swipe with the first event it is left, and scrolls the page
+      // with the rest. A swipe right on a closed row stays its own: it goes back a page with it.
+      const drift = Math.abs(run.y) - Math.abs(run.x);
+      if (!e.cancelable || drift > SWIPE_DRIFT || (!run.from && run.x < 0)) {
+        run.mine = false;
         return;
       }
-      run.pulls = mine;
-      if (!mine) return;
+      if (Math.abs(run.x) < SWIPE_SLOP) return e.preventDefault();
+      run.mine = true;
       if (!run.from) held = undefined;
+      drag ??= run.from + run.x - e.deltaX;
     }
     e.preventDefault();
-    const to = drag === null ? run.from + run.x : drag + e.deltaX;
-    drag = Math.min(SWIPE_ACTION_WIDTH, Math.max(0, to));
-    const from = run.from;
-    clearTimeout(rest);
-    rest = setTimeout(() => settle(past(from)), SWIPE_REST);
+    const far = run.from < SWIPE_ACTION_WIDTH ? SWIPE_ACTION_WIDTH : row;
+    drag = Math.min(far, Math.max(0, (drag ?? run.from) + e.deltaX));
+    if (drag > row * SWIPE_FULL) {
+      full = true;
+      run.done = true;
+    }
   }
 
   function act(byKey = false) {
@@ -137,7 +182,7 @@
     if (!out) return;
     const scrolled = () => {
       // Tabbing to the button scrolls it into view, which must not hide it again.
-      if (document.activeElement !== action) settle(false);
+      if (drag === null && document.activeElement !== action) settle(false);
     };
     const outside = (e: Event) => {
       if (!root?.contains(e.target as Node)) settle(false);

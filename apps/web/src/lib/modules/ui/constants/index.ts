@@ -41,6 +41,10 @@ export const SWIPE_FULL = 0.5;
 
 /** How long a two-finger swipe has to go quiet before the row settles, in milliseconds. */
 export const SWIPE_REST = 150;
+/** How much further up or down than sideways a two-finger swipe may start and still be the row's, in pixels. */
+export const SWIPE_DRIFT = 2;
+/** How many times faster than its slowest a two-finger swipe has to get to count as a new one. */
+export const SWIPE_AGAIN = 3;
 
 /** The last tab on the phone, shown as the user's initial; the sidebar keeps it at the bottom. */
 export const PROFILE_TAB = {
