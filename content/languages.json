@@ -8,7 +8,7 @@
     "nativeName": "Српски (ијекавица)",
     "nativeEnglish": "Serbian",
     "weekdays": ["воскресе́нье", "понеде́льник", "вто́рник", "среда́", "четве́рг", "пя́тница", "суббо́та"],
-    "levels": ["a1"],
+    "levels": ["a1.1"],
     "stress": true,
     "fold": { "ё": "е" },
     "speech": "ru-RU",

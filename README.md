@@ -31,8 +31,8 @@ The address is also in the app, under Languages → Claude.
 `content/` holds what a new account starts with, and what the app shows when signed out. Once an account exists, its own copy lives in the database and changes through Claude.
 
 - Words: `yarn content:import path/to/words.xlsx` turns a tutor-session spreadsheet into `words.csv`. The `#` column is each card's permanent id.
-- Grammar: `content/ru/a1/grammar.md` (one `## N. Title` per topic), `topics.csv` and `grammar-cards.csv`.
-- Lesson titles: `content/ru/a1/lessons.csv`.
+- Grammar: `content/ru/a1.1/grammar.md` (one `## N. Title` per topic), `topics.csv` and `grammar-cards.csv`.
+- Lesson titles: `content/ru/a1.1/lessons.csv`.
 - Languages: `content/languages.json`, one entry per language with its rules (script of the Serbian side, stress marks, articles). German has no starting content: its words and grammar come from lessons with Claude.
 
 The build checks the content and stops on a mistake such as a repeated id.

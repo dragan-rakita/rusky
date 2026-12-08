@@ -43,7 +43,7 @@ beforeAll(async () => {
 describe('the connector with two languages', () => {
   it('tells Claude about both languages', async () => {
     const instructions = client.getInstructions() ?? '';
-    expect(instructions).toContain('Russian (ru, level a1) and German (de, level a1.1)');
+    expect(instructions).toContain('Russian (ru, level a1.1) and German (de, level a1.1)');
     expect(instructions).toContain('Cyrillic script (ћирилица)');
     expect(instructions).toContain('Latin script (latinica)');
     expect(instructions).toContain('Call get_overview first');
@@ -60,7 +60,7 @@ describe('the connector with two languages', () => {
     const overview = await call<{ language: string; level: string; totals: { words: number } }>(
       'get_overview',
     );
-    expect(overview.data).toMatchObject({ language: 'ru', level: 'a1', totals: { words: 169 } });
+    expect(overview.data).toMatchObject({ language: 'ru', level: 'a1.1', totals: { words: 169 } });
     const words = (await call<Word[]>('list_words', { lesson: 1 })).data!;
     expect(words[0]).toMatchObject({ id: 'ru-a1-w-001', target: 'Приве́т!' });
     expect(words[0]).not.toHaveProperty('gender');
@@ -69,9 +69,9 @@ describe('the connector with two languages', () => {
       lesson: 1,
       words: [{ target: 'небоскрёб', native: 'небодер', gender: 'm', plural: 'небоскрёбы' }],
     });
-    expect(added.data!.added).toEqual([{ id: 'ru-a1-w-170', target: 'небоскрёб' }]);
+    expect(added.data!.added).toEqual([{ id: 'ru-a1.1-w-170', target: 'небоскрёб' }]);
     const found = (await call<Word[]>('list_words', { search: 'небоскр' })).data!;
-    const table = found.find((w) => w.id === 'ru-a1-w-170');
+    const table = found.find((w) => w.id === 'ru-a1.1-w-170');
     expect(table).toMatchObject({ target: 'небоскрёб' });
     expect(table).not.toHaveProperty('gender');
     expect(table).not.toHaveProperty('plural');
@@ -125,7 +125,7 @@ describe('the connector with two languages', () => {
 
     const level = loadAllLevels(USER).levels['de/a1.1'];
     expect(level.words[2]).toMatchObject({ target: 'das Kind', gender: 'n', plural: 'die Kinder' });
-    expect(Object.keys(loadAllLevels(USER).levels).sort()).toEqual(['de/a1.1', 'ru/a1']);
+    expect(Object.keys(loadAllLevels(USER).levels).sort()).toEqual(['de/a1.1', 'ru/a1.1']);
   });
 
   it('skips a German duplicate by case, and keeps umlauts apart', async () => {
@@ -243,7 +243,7 @@ describe('the connector with two languages', () => {
     expect((await call('get_overview')).data).toMatchObject({
       readings: [{ number: 1, title: 'До́ма' }],
     });
-    expect(loadAllLevels(USER).levels['ru/a1'].readings).toHaveLength(1);
+    expect(loadAllLevels(USER).levels['ru/a1.1'].readings).toHaveLength(1);
 
     const renamed = await call<{ created: boolean }>('save_reading', {
       number: 1,
@@ -261,7 +261,7 @@ describe('the connector with two languages', () => {
   it('refuses a reading that links to no word, or whose translation is in the wrong script', async () => {
     const broken = await call('save_reading', { title: 'Ко́шка', text: 'Я ви́жу {ко́шку|ко́шка}.' });
     expect(broken.error).toBe(
-      '{ко́шку|ко́шка} links to no word of Russian a1. Nothing was saved: add the word with add_words first, or write it after "|" exactly as it is saved.',
+      '{ко́шку|ко́шка} links to no word of Russian a1.1. Nothing was saved: add the word with add_words first, or write it after "|" exactly as it is saved.',
     );
     const latin = await call('save_reading', { title: 'Дом', text: 'Дом.', translation: 'Kuća.' });
     expect(latin.error).toMatch(/translation "Kuća\." has Latin letters/);
