@@ -262,16 +262,13 @@
             {/each}
           </div>
         {:else if !flipped}
-          <p class="flex items-center justify-center gap-2 pt-2 text-sm text-muted">
-            <span class="lg:hidden">Tap the card to flip it</span>
-            <span class="hidden lg:inline">
-              Press
-              <kbd
-                class="mx-0.5 rounded-md border border-edge bg-card px-1.5 py-px font-mono text-[11px] font-semibold text-ink"
-                >Space</kbd
-              >
-              to flip it
-            </span>
+          <p class="hidden pt-2 text-center text-sm text-muted lg:block">
+            Press
+            <kbd
+              class="mx-0.5 rounded-md border border-edge bg-card px-1.5 py-px font-mono text-[11px] font-semibold text-ink"
+              >Space</kbd
+            >
+            to flip it
           </p>
         {/if}
       </div>
