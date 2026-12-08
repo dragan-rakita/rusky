@@ -1,4 +1,4 @@
-import type { GapResult, Grade, Side } from '@rusky/core';
+import type { AnswerResult, Grade, Side } from '@rusky/core';
 
 /** Card text size by visible length, as a share of the card's width (cqw). */
 export const CARD_TEXT_STEPS = [
@@ -17,11 +17,12 @@ export const GRADES: { grade: Grade; label: string; key: string }[] = [
   { grade: 'done', label: 'Done', key: '4' },
 ];
 
-/** What a checked gap answer says beside it; the matching grade button is ringed. */
-export const GAP_VERDICT: Record<GapResult, string> = {
+/** What a checked answer says beside it; the matching grade button is ringed. */
+export const ANSWER_VERDICT: Record<AnswerResult, string> = {
   right: 'Right',
   close: 'One letter off',
   wrong: 'Not quite',
+  article: 'Without its article',
 };
 
 export const DECKS: { value: PracticeDeck; label: string }[] = [
@@ -47,3 +48,6 @@ export const TRAP_SLUGS = ['common-mistakes', 'false-friends'];
 
 /** A turned-over card snaps back without animating, or the next answer would show mid-turn. */
 export const SNAP_BACK_MS = 40;
+
+/** A new Claude chat; `q` fills in its message. */
+export const CLAUDE_NEW_CHAT = 'https://claude.ai/new';

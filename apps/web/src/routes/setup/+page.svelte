@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { localDay } from '@rusky/core';
+  import { localDay, speechTag } from '@rusky/core';
   import { goto } from '$app/navigation';
   import { content } from '$lib/modules/content/content.svelte';
   import { DECKS, SESSION_SIZES } from '$lib/modules/practice/constants';
   import { buildSession, describeStack, sessionUrl } from '$lib/modules/practice/session';
   import { progress } from '$lib/modules/progress/progress.svelte';
   import { settings } from '$lib/modules/settings/settings.svelte';
+  import { speech } from '$lib/modules/speech/speech.svelte';
   import BackLink from '$lib/modules/ui/components/back-link.svelte';
   import MiniCard from '$lib/modules/ui/components/mini-card.svelte';
   import Segmented from '$lib/modules/ui/components/segmented.svelte';
+  import Switch from '$lib/modules/ui/components/switch.svelte';
 
   const last = settings.values.lastSetup;
   const today = localDay(Date.now());
@@ -26,7 +28,14 @@
     size: size === 'all' ? 'all' : Number(size),
   });
   const stackOf = (p: SessionParams) =>
-    buildSession(p, content.level, progress.states, today, settings.values.newPerDay, side);
+    buildSession(
+      p,
+      content.level,
+      progress.states,
+      today,
+      settings.newPerDayIn(content.language.code),
+      side,
+    );
   const everything = $derived(stackOf({ ...params, size: 'all' }));
   const stack = $derived(stackOf(params));
   const count = $derived(stack.length);
@@ -48,8 +57,11 @@
     return parts.join(', ');
   });
 
+  const canListen = $derived(!!speech.voice(speechTag(content.language)));
+
   function start() {
     settings.update({ firstSide: side, lastSetup: { deck, firstSide: side, size } });
+    if (deck === 'words' && side !== 'native' && settings.values.listen) speech.prime();
     void goto(sessionUrl(params));
   }
 
@@ -119,6 +131,22 @@
             <span class="text-sm font-semibold">{s.label}</span>
           </button>
         {/each}
+      </div>
+      <div class="mt-2.5 flex flex-col gap-2.5">
+        {#if side !== 'native' && canListen}
+          <Switch
+            checked={settings.values.listen}
+            label="Hear the {content.language.english}, don't read it"
+            onchange={(v) => settings.update({ listen: v })}
+          />
+        {/if}
+        {#if side !== 'target'}
+          <Switch
+            checked={settings.values.typeAnswers}
+            label="Type the {content.language.english} answers"
+            onchange={(v) => settings.update({ typeAnswers: v })}
+          />
+        {/if}
       </div>
     {:else}
       <p class="text-[13px] text-muted">Grammar cards always start with the question.</p>

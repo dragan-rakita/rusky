@@ -9,6 +9,7 @@ import {
   nativeScript,
   normalizeAnswer,
   parseGap,
+  readingParts,
   slugify,
   splitArticle,
   wordId,
@@ -19,11 +20,12 @@ import {
   type Language,
   type LevelContent,
   type LevelSources,
+  type Reading,
   type Side,
   type WordCard,
 } from '@rusky/core';
 import { db } from '../db';
-import { contentState, grammarCard, grammarTopic, lesson, word } from '../db/schema';
+import { contentState, grammarCard, grammarTopic, lesson, reading, word } from '../db/schema';
 import { languageOf, seedSources } from './files';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -65,7 +67,9 @@ function requireArticleGender(lang: Language, target: string, gender: Gender | '
   }
 }
 
-const inLevel = <T extends typeof word | typeof grammarCard | typeof lesson | typeof grammarTopic>(
+const inLevel = <
+  T extends typeof word | typeof grammarCard | typeof lesson | typeof grammarTopic | typeof reading,
+>(
   table: T,
   s: Scope,
 ) => and(eq(table.userId, s.userId), eq(table.language, s.language), eq(table.level, s.level));
@@ -113,6 +117,9 @@ function insertSources(tx: Tx, userId: string, src: LevelSources) {
       })
       .onConflictDoNothing()
       .run();
+  }
+  for (const r of src.readings) {
+    tx.insert(reading).values({ ...base, ...r }).onConflictDoNothing().run();
   }
 }
 
@@ -216,13 +223,24 @@ export function levelSources(s: Scope): LevelSources {
       .orderBy(asc(grammarCard.topic), asc(grammarCard.id))
       .all()
       .map(toGrammarCard),
+    readings: db
+      .select({
+        number: reading.number,
+        title: reading.title,
+        text: reading.text,
+        translation: reading.translation,
+      })
+      .from(reading)
+      .where(inLevel(reading, s))
+      .orderBy(asc(reading.number))
+      .all(),
   };
 }
 
 /** Every level the account has, rendered as the app shows it. */
 export function loadAllLevels(userId: string): { version: number; levels: Record<string, LevelContent> } {
   const version = ensureContent(userId);
-  // A level exists once it has a lesson or a grammar topic, whichever comes first.
+  // A level exists once it has a lesson, a grammar topic or a reading, whichever comes first.
   const pairs = [
     ...db
       .selectDistinct({ language: lesson.language, level: lesson.level })
@@ -233,6 +251,11 @@ export function loadAllLevels(userId: string): { version: number; levels: Record
       .selectDistinct({ language: grammarTopic.language, level: grammarTopic.level })
       .from(grammarTopic)
       .where(eq(grammarTopic.userId, userId))
+      .all(),
+    ...db
+      .selectDistinct({ language: reading.language, level: reading.level })
+      .from(reading)
+      .where(eq(reading.userId, userId))
       .all(),
   ];
   const levels: Record<string, LevelContent> = {};
@@ -574,5 +597,69 @@ export function removeGrammarCard(s: Scope, id: string) {
       .get();
     if (!removed) throw new ContentProblem(`No grammar card with id ${id}.`);
     return toGrammarCard(removed);
+  });
+}
+
+// ─── Readings ───
+
+export type NewReading = { number?: number; title: string; text: string; translation?: string };
+
+/**
+ * Saves a reading, as a new one or over the one with its number. A link to a word the level
+ * does not have is refused; words of the text the level lacks are reported, so a tutor can
+ * add them or link them.
+ */
+export function saveReading(s: Scope, r: NewReading) {
+  const lang = langOf(s);
+  requireNativeScript(lang, 'translation', [r.translation]);
+  return change(s.userId, (tx) => {
+    const words = tx.select().from(word).where(inLevel(word, s)).all().map(toWord);
+    const parts = readingParts(r.text, words, lang);
+    if (parts.broken.length) {
+      throw new ContentProblem(
+        `${parts.broken.map((b) => `{${b}}`).join(', ')} ${parts.broken.length === 1 ? 'links' : 'link'} ` +
+          `to no word of ${lang.english} ${s.level}. Nothing was saved: add the word with ` +
+          `add_words first, or write it after "|" exactly as it is saved.`,
+      );
+    }
+    const numbers = tx
+      .select({ number: reading.number })
+      .from(reading)
+      .where(inLevel(reading, s))
+      .all()
+      .map((x) => x.number);
+    const row: Reading = {
+      number: r.number ?? Math.max(0, ...numbers) + 1,
+      title: r.title.trim(),
+      text: r.text.trim(),
+      translation: r.translation?.trim() ?? '',
+    };
+    tx.insert(reading)
+      .values({ ...s, ...row })
+      .onConflictDoUpdate({
+        target: [reading.userId, reading.language, reading.level, reading.number],
+        set: { title: row.title, text: row.text, translation: row.translation },
+      })
+      .run();
+    const found = new Set(parts.paragraphs.flat(2).flatMap((run) => run.wordId ?? []));
+    return {
+      number: row.number,
+      title: row.title,
+      created: !numbers.includes(row.number),
+      wordsFound: found.size,
+      notInLevel: parts.unknown,
+    };
+  });
+}
+
+export function removeReading(s: Scope, number: number) {
+  return change(s.userId, (tx) => {
+    const removed = tx
+      .delete(reading)
+      .where(and(inLevel(reading, s), eq(reading.number, number)))
+      .returning({ number: reading.number, title: reading.title })
+      .get();
+    if (!removed) throw new ContentProblem(`No reading ${number}.`);
+    return removed;
   });
 }

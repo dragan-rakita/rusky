@@ -12,7 +12,7 @@ process.env.BETTER_AUTH_SECRET = 'test-secret';
 process.env.CONTENT_DIR = path.resolve(api, '../../content');
 
 const { db } = await import('../db');
-const { user } = await import('../db/schema');
+const { review, user } = await import('../db/schema');
 const { loadAllLevels } = await import('../content/store');
 const { createMcpServer } = await import('./server');
 
@@ -48,7 +48,7 @@ describe('the connector with two languages', () => {
     expect(instructions).toContain('Latin script (latinica)');
     expect(instructions).toContain('Call get_overview first');
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(12);
+    expect(tools).toHaveLength(15);
     const args = tools.find((t) => t.name === 'add_words')!.inputSchema.properties as Record<
       string,
       { description: string }
@@ -216,5 +216,83 @@ describe('the connector with two languages', () => {
       translation: 'Станујем у Бечу.',
     });
     expect(patched.error).toMatch(/Cyrillic letters/);
+  });
+
+  it('saves a reading from the words of the level, follows its links and lists what the level lacks', async () => {
+    const saved = await call<{
+      number: number;
+      created: boolean;
+      wordsFound: number;
+      notInLevel: string[];
+    }>('save_reading', {
+      title: 'До́ма',
+      text: 'Приве́т! Меня́ зову́т А́нна.\n\nЯ {чита́ю|чита́ть} {кни́гу|кни́га} до́ма.',
+      translation: 'Ћао! Зовем се Ана.\n\nЧитам књигу код куће.',
+    });
+    expect(saved.data).toEqual({
+      number: 1,
+      title: 'До́ма',
+      created: true,
+      wordsFound: 5,
+      notInLevel: ['А́нна', 'до́ма'],
+    });
+    expect((await call('get_reading', { number: 1 })).data).toMatchObject({
+      title: 'До́ма',
+      text: 'Приве́т! Меня́ зову́т А́нна.\n\nЯ {чита́ю|чита́ть} {кни́гу|кни́га} до́ма.',
+    });
+    expect((await call('get_overview')).data).toMatchObject({
+      readings: [{ number: 1, title: 'До́ма' }],
+    });
+    expect(loadAllLevels(USER).levels['ru/a1'].readings).toHaveLength(1);
+
+    const renamed = await call<{ created: boolean }>('save_reading', {
+      number: 1,
+      title: 'Кни́га',
+      text: 'Я {чита́ю|чита́ть}.',
+    });
+    expect(renamed.data).toMatchObject({
+      number: 1,
+      created: false,
+      wordsFound: 2,
+      notInLevel: [],
+    });
+  });
+
+  it('refuses a reading that links to no word, or whose translation is in the wrong script', async () => {
+    const broken = await call('save_reading', { title: 'Ко́шка', text: 'Я ви́жу {ко́шку|ко́шка}.' });
+    expect(broken.error).toBe(
+      '{ко́шку|ко́шка} links to no word of Russian a1. Nothing was saved: add the word with add_words first, or write it after "|" exactly as it is saved.',
+    );
+    const latin = await call('save_reading', { title: 'Дом', text: 'Дом.', translation: 'Kuća.' });
+    expect(latin.error).toMatch(/translation "Kuća\." has Latin letters/);
+    expect((await call('get_overview')).data).toMatchObject({ readings: [{ number: 1 }] });
+    expect((await call('get_reading', { number: 2 })).error).toBe(
+      'No reading 2. Readings: 1 Кни́га.',
+    );
+    expect((await call('remove_reading', { number: 1 })).data).toEqual({
+      number: 1,
+      title: 'Кни́га',
+    });
+    expect((await call('get_reading', { number: 1 })).error).toBe(
+      'No reading 1. Readings: none yet.',
+    );
+  });
+
+  it('lists only the words practised, or only the ones not practised yet', async () => {
+    db.insert(review)
+      .values({
+        id: 'r1',
+        userId: USER,
+        cardId: 'ru-a1-w-021',
+        grade: 'knew',
+        firstSide: 'target',
+        reviewedAt: 1,
+      })
+      .run();
+    const seen = (await call<Word[]>('list_words', { seen: true })).data!;
+    expect(seen.map((w) => w.target)).toEqual(['кни́га']);
+    const fresh = (await call<Word[]>('list_words', { seen: false })).data!;
+    expect(fresh.some((w) => w.id === 'ru-a1-w-021')).toBe(false);
+    expect(fresh.length).toBe((await call<Word[]>('list_words')).data!.length - 1);
   });
 });

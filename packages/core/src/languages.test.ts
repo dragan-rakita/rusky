@@ -43,6 +43,9 @@ describe('language registry', () => {
     const script = copy();
     script[1].native = 'sr';
     expect(() => parseLanguages(script)).toThrow(/must name its script/);
+    const flag = copy();
+    delete (flag[0] as { flag?: string }).flag;
+    expect(() => parseLanguages(flag)).toThrow(/ru has no flag/);
   });
 });
 

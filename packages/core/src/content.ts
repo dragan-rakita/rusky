@@ -112,7 +112,7 @@ export function parseLevelFiles(files: LevelFiles, language: string, level: stri
     }
   }
 
-  return { language, level, lessons, words, topics, grammarCards };
+  return { language, level, lessons, words, topics, grammarCards, readings: [] };
 }
 
 /** One `## N. Title` section of the grammar notes per topic, front matter dropped. */
@@ -160,6 +160,7 @@ export function buildLevel(
       cardCount: sources.grammarCards.filter((c) => c.topic === t.number).length,
     })),
     grammarCards: sources.grammarCards,
+    readings: sources.readings,
   };
 }
 

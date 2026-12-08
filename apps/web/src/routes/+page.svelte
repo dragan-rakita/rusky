@@ -5,6 +5,7 @@
   import { progress } from '$lib/modules/progress/progress.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
   import { settings } from '$lib/modules/settings/settings.svelte';
+  import { speech } from '$lib/modules/speech/speech.svelte';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
   import MiniCard from '$lib/modules/ui/components/mini-card.svelte';
   import SettingsSheet from '$lib/modules/ui/components/settings-sheet.svelte';
@@ -18,7 +19,7 @@
   const weekday = $derived(content.language.weekdays[now.getDay()] ?? '');
 
   const plan = $derived(
-    planReview(content.tracks, progress.states, today, settings.values.newPerDay),
+    planReview(content.tracks, progress.states, today, settings.newPerDayIn(content.language.code)),
   );
   const dueCount = $derived(plan.due.length + plan.fresh.length);
 
@@ -71,6 +72,7 @@
     onclick={() => (sheetOpen = true)}
     class="flex min-h-11 items-center gap-2.5 text-ink"
   >
+    <span aria-hidden="true" class="text-[22px] leading-none">{content.language.flag}</span>
     <span lang={content.language.code} class="text-xl font-bold tracking-[-0.01em]">
       {content.language.name}
     </span>
@@ -173,6 +175,7 @@
           {#if dueCount > 0}
             <a
               href={sessionUrl({ mode: 'review' })}
+              onclick={() => settings.values.listen && speech.prime()}
               class="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg"
             >
               Start review

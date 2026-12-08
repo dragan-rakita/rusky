@@ -5,7 +5,10 @@
   import { auth } from '$lib/modules/auth/auth.svelte';
   import { content } from '$lib/modules/content/content.svelte';
   import { progress } from '$lib/modules/progress/progress.svelte';
+  import { NEW_PER_DAY_OPTIONS, THEME_MODES } from '$lib/modules/settings/constants';
+  import { settings } from '$lib/modules/settings/settings.svelte';
   import { MONO_LABEL, PROFILE_ACTION } from '$lib/modules/ui/constants';
+  import Segmented from '$lib/modules/ui/components/segmented.svelte';
 
   const connectorUrl = `${window.location.origin}${MCP_PATH}`;
 
@@ -70,6 +73,16 @@
         ? 'Only this device'
         : `This device and ${devices - 1} other${devices === 2 ? '' : 's'}`,
   );
+
+  const newPerDayNote = $derived.by(() => {
+    const own = content.languages.flatMap((l) => {
+      const n = settings.of(l.code).newPerDay;
+      return n === undefined ? [] : [`${l.english} (${n})`];
+    });
+    if (!own.length) return 'For every language';
+    const last = own.pop();
+    return `For every language but ${own.length ? `${own.join(', ')} and ${last}` : last}`;
+  });
 
   const day = (at: number | null) => {
     if (!at) return '';
@@ -179,6 +192,39 @@
         <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
       </span>
     </a>
+  </div>
+
+  <h2 class={[MONO_LABEL, 'mx-5 mt-4 mb-2 text-muted']}>PRACTICE</h2>
+  <div class="mx-5 overflow-hidden rounded-2xl border border-line bg-card">
+    <div class="flex min-h-[60px] items-center justify-between gap-3 pr-2 pl-4">
+      <div class="flex min-w-0 flex-col py-2">
+        <span class="text-[15px] font-semibold">New cards per day</span>
+        <span class="text-[13px] text-muted">{newPerDayNote}</span>
+      </div>
+      <div class="w-39 shrink-0">
+        <Segmented
+          label="New cards per day"
+          options={NEW_PER_DAY_OPTIONS}
+          value={settings.values.newPerDay}
+          onchange={(v) => settings.update({ newPerDay: v })}
+        />
+      </div>
+    </div>
+  </div>
+
+  <h2 class={[MONO_LABEL, 'mx-5 mt-4 mb-2 text-muted']}>APPEARANCE</h2>
+  <div class="mx-5 overflow-hidden rounded-2xl border border-line bg-card">
+    <div class="flex min-h-[60px] items-center justify-between gap-3 pr-2 pl-4">
+      <span class="text-[15px]">Theme</span>
+      <div class="w-54 shrink-0">
+        <Segmented
+          label="Theme"
+          options={THEME_MODES}
+          value={settings.theme}
+          onchange={(v) => settings.setTheme(v)}
+        />
+      </div>
+    </div>
   </div>
 
   <h2 class={[MONO_LABEL, 'mx-5 mt-4 mb-2 text-muted']}>SYNC AND DEVICES</h2>

@@ -3,7 +3,12 @@ import { DEFAULT_SETTINGS, SETTINGS_KEY, THEME_KEY, THEME_MODES } from './consta
 function readSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
+    if (!raw) return DEFAULT_SETTINGS;
+    // Devices may still hold one `level` for the language that was open.
+    const { level, ...stored } = JSON.parse(raw) as Partial<Settings> & { level?: string };
+    const values = { ...DEFAULT_SETTINGS, ...stored };
+    if (level && !stored.byLanguage) values.byLanguage = { [values.language]: { level } };
+    return values;
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -41,6 +46,21 @@ class SettingsStore {
     } catch {
       // Private browsing can refuse storage; the choice still holds for this visit.
     }
+  }
+
+  of(code: string): LanguageSettings {
+    return this.values.byLanguage[code] ?? {};
+  }
+
+  /** Leaving a key undefined drops it: the language takes the default again. */
+  updateLanguage(code: string, patch: LanguageSettings) {
+    this.update({
+      byLanguage: { ...this.values.byLanguage, [code]: { ...this.of(code), ...patch } },
+    });
+  }
+
+  newPerDayIn(code: string) {
+    return this.of(code).newPerDay ?? this.values.newPerDay;
   }
 
   setTheme(mode: ThemeMode) {

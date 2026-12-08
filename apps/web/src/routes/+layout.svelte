@@ -10,6 +10,7 @@
   import { progress } from '$lib/modules/progress/progress.svelte';
   import { THEME_COLORS } from '$lib/modules/settings/constants';
   import { settings } from '$lib/modules/settings/settings.svelte';
+  import { speech } from '$lib/modules/speech/speech.svelte';
   import Sidebar from '$lib/modules/ui/components/sidebar.svelte';
   import TabBar from '$lib/modules/ui/components/tab-bar.svelte';
   import { FOCUS_ROUTES, SIDEBAR_ROUTES, TAB_ROUTES } from '$lib/modules/ui/constants';
@@ -18,6 +19,7 @@
 
   settings.init();
   auth.init();
+  speech.init();
 
   $effect(() => {
     const theme = settings.resolvedTheme;

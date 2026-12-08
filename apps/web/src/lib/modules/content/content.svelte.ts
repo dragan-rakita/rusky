@@ -1,5 +1,11 @@
 import { languages } from 'virtual:rusky/content';
-import { tracksOf, type Card, type ContentResponse, type LevelContent } from '@rusky/core';
+import {
+  tracksOf,
+  type Card,
+  type ContentResponse,
+  type Language,
+  type LevelContent,
+} from '@rusky/core';
 import { openRuskyDb } from '../progress/db';
 import { settings } from '../settings/settings.svelte';
 
@@ -12,6 +18,7 @@ const emptyLevel = (language: string, level: string): LevelContent => ({
   words: [],
   topics: [],
   grammarCards: [],
+  readings: [],
 });
 
 class ContentStore {
@@ -23,18 +30,14 @@ class ContentStore {
   levels = $derived(this.remote?.levels ?? {});
 
   language = $derived(languages.find((l) => l.code === settings.values.language) ?? languages[0]);
-  levelCodes = $derived(
-    Object.keys(this.levels)
-      .filter((k) => k.startsWith(`${this.language.code}/`))
-      .map((k) => k.split('/')[1])
-      .sort(),
-  );
+  levelCodes = $derived(this.levelCodesOf(this.language.code));
   level = $derived(
-    this.levels[`${this.language.code}/${settings.values.level}`] ??
-      this.levels[`${this.language.code}/${this.levelCodes[0]}`] ??
+    this.levels[`${this.language.code}/${this.levelCodeOf(this.language)}`] ??
       emptyLevel(this.language.code, this.language.levels[0]),
   );
   cards = $derived<Card[]>([...this.level.words, ...this.level.grammarCards]);
+  /** Content cached before readings existed has none. */
+  readings = $derived(this.level.readings ?? []);
   tracks = $derived(tracksOf(this.cards));
   categories = $derived(new Set(this.level.words.map((w) => w.category)).size);
 
@@ -42,8 +45,26 @@ class ContentStore {
   targetCode = $derived(this.language.code.toUpperCase());
   nativeCode = $derived(this.language.native.split('-')[0].toUpperCase());
 
+  levelCodesOf(code: string) {
+    return Object.keys(this.levels)
+      .filter((k) => k.startsWith(`${code}/`))
+      .map((k) => k.split('/')[1])
+      .sort();
+  }
+
+  /** The level last chosen in the language while the account has it, else its first. */
+  levelCodeOf(language: Language) {
+    const codes = this.levelCodesOf(language.code);
+    const chosen = settings.of(language.code).level;
+    return chosen && codes.includes(chosen) ? chosen : (codes[0] ?? language.levels[0]);
+  }
+
   topic(slug: string) {
     return this.level.topics.find((t) => t.slug === slug);
+  }
+
+  reading(number: number) {
+    return this.readings.find((r) => r.number === number);
   }
 
   /** The account's content as last downloaded, so it is there offline from the first paint. */

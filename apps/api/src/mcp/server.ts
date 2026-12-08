@@ -20,6 +20,7 @@ const INSTRUCTIONS = [
   'English is a short gloss. A note is a short memory aid: an irregular form, a false friend, a gender where it is not a field of its own.',
   'Grammar: keep one topic per grammar point, notes in Markdown with tables, and add drill cards for it with add_grammar_cards. Read a topic with get_grammar_topic before replacing its notes.',
   'Fill-the-gap drills (add_gap_drills) are where most grammar practice happens: many short example sentences per topic, each with one part to type. get_overview shows gapDrills per topic; topics with few need more.',
+  'Readings (save_reading) are short texts made from the words the learner has practised: the app links each word to its card and reads the text aloud. Offer one at the end of a lesson, with that lesson’s words in it.',
   'Fix a mistake with update_word or update_grammar_card, which keep the card id and its progress. Never remove anything unless the user asks; name what you will remove and wait for them to confirm.',
   'After saving, tell the user briefly what was added or changed. The app picks it up on its next sync.',
 ].join('\n');
