@@ -1,27 +1,31 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
-  import { X } from '@lucide/svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { MessageCircle, X } from '@lucide/svelte';
   import {
+    ANSWER_GRADE,
     checkGap,
+    checkWord,
     fillGap,
-    GAP_GRADE,
     localDay,
     newCardState,
     parseGap,
     shuffle,
-    type GapResult,
+    speechTag,
+    type AnswerResult,
     type Grade,
     type Track,
   } from '@rusky/core';
   import { page } from '$app/state';
   import { content } from '$lib/modules/content/content.svelte';
+  import { claudeLink, hookRequest } from '$lib/modules/practice/claude';
   import FlashCard from '$lib/modules/practice/components/flash-card.svelte';
   import GapCard from '$lib/modules/practice/components/gap-card.svelte';
-  import { GAP_VERDICT, GRADES, SNAP_BACK_MS } from '$lib/modules/practice/constants';
+  import { ANSWER_VERDICT, GRADES, SNAP_BACK_MS } from '$lib/modules/practice/constants';
   import { describeCard, gradeHint } from '$lib/modules/practice/faces';
   import { buildSession, parseSessionParams } from '$lib/modules/practice/session';
   import { newId, progress } from '$lib/modules/progress/progress.svelte';
   import { settings } from '$lib/modules/settings/settings.svelte';
+  import { speech } from '$lib/modules/speech/speech.svelte';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
   import Stressed from '$lib/modules/ui/components/stressed.svelte';
 
@@ -34,8 +38,9 @@
   let results = $state<Record<Grade, number>>({ again: 0, almost: 0, knew: 0, done: 0 });
   let missed = $state.raw<Track[]>([]);
   let typed = $state('');
-  let gapResult = $state<GapResult | null>(null);
-  let gapInput = $state<HTMLInputElement>();
+  let answer = $state<AnswerResult | null>(null);
+  let answerInput = $state<HTMLInputElement>();
+  let heard: Track | null = null;
 
   $effect(() => {
     if (!progress.ready || stack) return;
@@ -45,47 +50,80 @@
         content.level,
         progress.states,
         localDay(Date.now()),
-        settings.values.newPerDay,
+        settings.newPerDayIn(content.language.code),
         settings.values.firstSide,
       ),
     );
   });
 
+  const tag = $derived(speechTag(content.language));
   const track = $derived(stack?.[index]);
   const card = $derived(track?.card);
   const total = $derived(stack?.length ?? 0);
   const done = $derived(!!stack && total > 0 && index >= total);
+  /** A word asked from the target side, heard instead of read. */
+  const listening = $derived(
+    settings.values.listen &&
+      track?.card.kind === 'word' &&
+      track.side === 'target' &&
+      !!speech.voice(tag),
+  );
+  /** A word asked from the native side, answered by typing the target side. */
+  const typedWord = $derived(
+    settings.values.typeAnswers && track?.card.kind === 'word' && track.side === 'native'
+      ? track.card
+      : null,
+  );
   const view = $derived(
-    track ? describeCard(track.card, track.side, content.language, content.level) : null,
+    track ? describeCard(track.card, track.side, content.language, content.level, listening) : null,
   );
   const gapCard = $derived(card?.kind === 'grammar' && card.mode === 'gap' ? card : null);
-  const suggested = $derived(gapResult ? GAP_GRADE[gapResult] : null);
+  const typing = $derived(!!gapCard || !!typedWord);
+  const suggested = $derived(answer ? ANSWER_GRADE[answer] : null);
   const cardState = $derived((track && progress.states.get(track.id)) ?? newCardState());
+  const request = $derived(hookRequest(missed, content.language, content.level.level));
 
   $effect(() => {
     if (done) void progress.sync();
   });
 
+  $effect(() => {
+    if (listening && track && track !== heard && !flipped) untrack(() => hear());
+  });
+
+  onDestroy(() => speech.stop());
+
+  /** Reads the word aloud, from the tap that brought its card when there was one. */
+  function hear() {
+    if (!track || track.card.kind !== 'word') return;
+    heard = track;
+    speech.speak(track.card.target, tag);
+  }
+
   function snapTo(next: number) {
     instant = true;
     flipped = false;
     typed = '';
-    gapResult = null;
+    answer = null;
     index = next;
     setTimeout(() => (instant = false), SNAP_BACK_MS);
-    void tick().then(() => gapInput?.focus());
+    if (listening) hear();
+    void tick().then(() => answerInput?.focus());
+  }
+
+  function flip() {
+    if (listening && !flipped) hear();
+    else flipped = !flipped;
   }
 
   function checkTyped(e?: SubmitEvent) {
     e?.preventDefault();
-    if (!gapCard || gapResult || !typed.trim()) return;
-    gapResult = checkGap(
-      typed,
-      parseGap(gapCard.prompt)?.answers ?? [gapCard.answer],
-      content.language,
-    );
+    if (!typing || flipped || !typed.trim()) return;
+    answer = gapCard
+      ? checkGap(typed, parseGap(gapCard.prompt)?.answers ?? [gapCard.answer], content.language)
+      : checkWord(typed, typedWord!, content.language);
     flipped = true;
-    gapInput?.blur();
+    answerInput?.blur();
   }
 
   function grade(g: Grade) {
@@ -115,7 +153,7 @@
     if (!card || done) return;
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, select')) return;
-    if (gapCard) {
+    if (typing) {
       if (e.key === 'Enter' && suggested && !target.closest('button, a')) {
         e.preventDefault();
         grade(suggested);
@@ -132,6 +170,55 @@
 </script>
 
 <svelte:window {onkeydown} />
+
+{#snippet answerInputField(placeholder: string, label: string)}
+  <form id="answer-form" onsubmit={checkTyped}>
+    <input
+      bind:this={answerInput}
+      bind:value={typed}
+      lang={content.language.code}
+      aria-label={label}
+      {placeholder}
+      autocomplete="off"
+      autocapitalize="none"
+      autocorrect="off"
+      spellcheck="false"
+      enterkeyhint="done"
+      class="h-14 w-full rounded-[14px] border-[1.5px] border-strong bg-card px-4 text-center text-[20px] font-semibold text-ink placeholder:text-base placeholder:font-normal placeholder:text-muted focus:border-ink focus:outline-none"
+    />
+  </form>
+{/snippet}
+
+{#snippet typedRow(result: AnswerResult)}
+  <div class="flex items-baseline gap-3">
+    <span class={[MONO_LABEL, 'w-11 shrink-0 text-muted']}>YOU</span>
+    <span
+      lang={content.language.code}
+      class={[
+        'text-[15px] leading-snug font-semibold',
+        result === 'wrong' && 'text-target line-through',
+      ]}
+    >
+      {typed.trim()}
+    </span>
+    <span class="ml-auto shrink-0 text-[13px] font-semibold text-muted">
+      {ANSWER_VERDICT[result]}
+    </span>
+  </div>
+{/snippet}
+
+{#snippet detailRows(details: CardDetail[])}
+  {#each details as d (d.key)}
+    <div class="flex items-baseline gap-3">
+      <span class={[MONO_LABEL, 'w-11 shrink-0 text-muted']}>{d.key}</span>
+      {#if d.href}
+        <a href={d.href} class="text-[15px] leading-snug text-native underline">{d.value}</a>
+      {:else}
+        <span lang={d.lang} class="text-[15px] leading-snug">{d.value}</span>
+      {/if}
+    </div>
+  {/each}
+{/snippet}
 
 <div class="flex min-h-[calc(100svh-var(--safe-top))] flex-col">
   <div class="flex h-14 items-center justify-between pt-2 pr-4 pl-2">
@@ -167,7 +254,7 @@
         <p class="mt-2 text-[15px] text-muted">Pick other lessons or come back tomorrow.</p>
       </div>
     {:else if gapCard && view}
-      <GapCard card={gapCard} lang={content.language.code} result={gapResult} />
+      <GapCard card={gapCard} lang={content.language.code} answered={!!answer} />
 
       <div class="mt-10 h-48 w-full max-w-[440px] overflow-y-auto lg:max-w-[560px]">
         {#if gapCard.translation}
@@ -178,39 +265,14 @@
             {gapCard.translation}
           </p>
         {/if}
-        {#if !gapResult}
-          <form id="gap-form" onsubmit={checkTyped} class="mt-4">
-            <input
-              bind:this={gapInput}
-              bind:value={typed}
-              lang={content.language.code}
-              aria-label="The missing part"
-              placeholder="Type the missing part"
-              autocomplete="off"
-              autocapitalize="none"
-              autocorrect="off"
-              spellcheck="false"
-              enterkeyhint="done"
-              class="h-14 w-full rounded-[14px] border-[1.5px] border-strong bg-card px-4 text-center text-[20px] font-semibold text-ink placeholder:text-base placeholder:font-normal placeholder:text-muted focus:border-ink focus:outline-none"
-            />
-          </form>
+        {#if !answer}
+          <div class="mt-4">
+            {@render answerInputField('Type the missing part', 'The missing part')}
+          </div>
         {:else}
-          {@const verdict = GAP_VERDICT[gapResult]}
           <div class="mt-4 flex flex-col gap-2.5 rounded-xl border border-line bg-card px-4 py-3.5">
-            <div class="flex items-baseline gap-3">
-              <span class={[MONO_LABEL, 'w-11 shrink-0 text-muted']}>YOU</span>
-              <span
-                lang={content.language.code}
-                class={[
-                  'text-[15px] leading-snug font-semibold',
-                  gapResult === 'wrong' && 'text-target line-through',
-                ]}
-              >
-                {typed.trim()}
-              </span>
-              <span class="ml-auto text-[13px] font-semibold text-muted">{verdict}</span>
-            </div>
-            {#if gapResult !== 'right'}
+            {@render typedRow(answer)}
+            {#if answer !== 'right'}
               <div class="flex items-baseline gap-3">
                 <span class={[MONO_LABEL, 'w-11 shrink-0 text-muted']}>ANSWER</span>
                 <span lang={content.language.code} class="text-[15px] leading-snug font-semibold">
@@ -220,46 +282,26 @@
                 </span>
               </div>
             {/if}
-            {#each view.details as d (d.key)}
-              <div class="flex items-baseline gap-3">
-                <span class={[MONO_LABEL, 'w-11 shrink-0 text-muted']}>{d.key}</span>
-                {#if d.href}
-                  <a href={d.href} class="text-[15px] leading-snug text-native underline"
-                    >{d.value}</a
-                  >
-                {:else}
-                  <span class="text-[15px] leading-snug">{d.value}</span>
-                {/if}
-              </div>
-            {/each}
+            {@render detailRows(view.details)}
           </div>
         {/if}
       </div>
     {:else if card && view}
-      <FlashCard
-        front={view.front}
-        back={view.back}
-        {flipped}
-        {instant}
-        onflip={() => (flipped = !flipped)}
-      />
+      <FlashCard front={view.front} back={view.back} {flipped} {instant} onflip={flip} />
 
       <!-- A fixed height, so the card stays put whatever shows under it once flipped. -->
       <div class="mt-10 h-36 w-full max-w-[440px] overflow-y-auto lg:max-w-[560px]">
-        {#if flipped && view.details.length}
+        {#if typedWord && !flipped}
+          {@render answerInputField(
+            `Type it in ${content.language.english}`,
+            `The word in ${content.language.english}`,
+          )}
+        {:else if flipped && (answer || view.details.length)}
           <div class="flex flex-col gap-2.5 rounded-xl border border-line bg-card px-4 py-3.5">
-            {#each view.details as d (d.key)}
-              <div class="flex items-baseline gap-3">
-                <span class={[MONO_LABEL, 'w-11 shrink-0 text-muted']}>{d.key}</span>
-                {#if d.href}
-                  <a href={d.href} class="text-[15px] leading-snug text-native underline"
-                    >{d.value}</a
-                  >
-                {:else}
-                  <span class="text-[15px] leading-snug">{d.value}</span>
-                {/if}
-              </div>
-            {/each}
+            {#if answer}
+              {@render typedRow(answer)}
+            {/if}
+            {@render detailRows(view.details)}
           </div>
         {/if}
       </div>
@@ -319,6 +361,21 @@
                 </span>
               </div>
             {/each}
+            <a
+              href={claudeLink(request)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onclick={() => void navigator.clipboard?.writeText(request).catch(() => {})}
+              class="flex min-h-13 items-center gap-3 border-t border-row px-4 py-3 text-[15px] font-semibold text-native"
+            >
+              <MessageCircle size={20} strokeWidth={2.2} aria-hidden="true" class="shrink-0" />
+              <span class="flex min-w-0 flex-col">
+                Ask Claude for memory hooks
+                <span class="text-[13px] font-normal text-muted">
+                  Opens a chat with these cards, also copied in case it opens empty
+                </span>
+              </span>
+            </a>
           </div>
         {/if}
       </div>
@@ -326,10 +383,10 @@
   </div>
 
   <div class="px-5 pt-3 pb-[max(1.75rem,var(--safe-bottom))] lg:mb-auto">
-    {#if gapCard && !gapResult}
+    {#if typing && !flipped}
       <button
         type="submit"
-        form="gap-form"
+        form="answer-form"
         disabled={!typed.trim()}
         class="h-14 w-full rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg disabled:opacity-50"
       >

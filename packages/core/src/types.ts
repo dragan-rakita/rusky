@@ -75,6 +75,18 @@ export type GrammarTopic = {
   cardCount: number;
 };
 
+/**
+ * A short text to read, made from the level's words. `text` is paragraphs split by a blank
+ * line; a form that is not a word as saved links to it as `{кни́гу|кни́га}`.
+ */
+export type Reading = {
+  number: number;
+  title: string;
+  text: string;
+  /** The whole text in the native language, or empty. */
+  translation: string;
+};
+
 export type LevelContent = {
   language: string;
   level: string;
@@ -82,6 +94,7 @@ export type LevelContent = {
   words: WordCard[];
   topics: GrammarTopic[];
   grammarCards: GrammarCard[];
+  readings: Reading[];
 };
 
 /** One entry of `content/languages.json`: everything the code knows about a language. */
@@ -89,6 +102,8 @@ export type Language = {
   code: string;
   name: string;
   english: string;
+  /** An emoji flag, shown beside the name: 🇷🇺. */
+  flag: string;
   /**
    * BCP 47 tag of the language on the other side of the card. Its script subtag decides
    * what that side may be written in: sr-Cyrl, sr-Latn.
@@ -111,6 +126,8 @@ export type Language = {
   exactMarks?: boolean;
   /** The articles nouns are written with and the gender each one shows: der → m. */
   articles?: Record<string, Gender>;
+  /** BCP 47 tag of the voice that reads the language aloud (de-DE); the code when left out. */
+  speech?: string;
   /** Words for the small decorative cards in the app. */
   samples: { today: string; target: string; native: string; grammar: string };
   tutor: TutorGuide;
@@ -136,6 +153,8 @@ export type TutorGuide = {
     bold: string;
     summary: string;
     rule: string;
+    /** A form in a reading linked to the word it is a form of. */
+    link: string;
   };
   /** This language's paragraph of the connector's instructions. */
   instructions: string;
@@ -202,6 +221,7 @@ export type LevelSources = {
   words: WordCard[];
   topics: GrammarTopicSource[];
   grammarCards: GrammarCard[];
+  readings: Reading[];
 };
 
 export type ContentResponse = {

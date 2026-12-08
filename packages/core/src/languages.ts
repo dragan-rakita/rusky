@@ -68,7 +68,7 @@ export function parseLanguages(raw: unknown): Language[] {
     if (!/^[a-z]{2,3}$/.test(l?.code ?? '')) bad(`"${l?.code}" is not a language code`);
     if (codes.has(l.code)) bad(`${l.code} is listed twice`);
     codes.add(l.code);
-    for (const key of ['name', 'english', 'nativeName', 'nativeEnglish'] as const) {
+    for (const key of ['name', 'english', 'flag', 'nativeName', 'nativeEnglish'] as const) {
       if (!filled(l[key])) bad(`${l.code} has no ${key}`);
     }
     if (!Object.hasOwn(SCRIPTS, scriptTag(l))) {
@@ -85,6 +85,27 @@ export function parseLanguages(raw: unknown): Language[] {
     if (!l.samples || !l.tutor?.examples || !filled(l.tutor.instructions)) {
       bad(`${l.code} is missing its samples or its tutor guide`);
     }
+    const example = EXAMPLES.find((key) => !filled(l.tutor.examples[key]));
+    if (example) bad(`${l.code} has no tutor example "${example}"`);
+    if (l.speech !== undefined && !new RegExp(`^${l.code}(-|$)`).test(l.speech)) {
+      bad(
+        `${l.code}: speech "${l.speech}" must be a tag of the language itself, like ${l.code}-XX`,
+      );
+    }
   }
   return raw as Language[];
 }
+
+const EXAMPLES: (keyof Language['tutor']['examples'])[] = [
+  'gap',
+  'hint',
+  'prompt',
+  'answer',
+  'bold',
+  'summary',
+  'rule',
+  'link',
+];
+
+/** The tag a voice for the language is looked up by. */
+export const speechTag = (language: Language) => language.speech ?? language.code;

@@ -10,10 +10,21 @@ type SetupChoice = {
   size: string;
 };
 
+/** What a language keeps of its own: the level it opens at, its own new cards per day. */
+type LanguageSettings = {
+  level?: string;
+  newPerDay?: number;
+};
+
 type Settings = {
   language: string;
-  level: string;
+  byLanguage: Record<string, LanguageSettings>;
   firstSide: FirstSideChoice;
+  /** For every language without a number of its own. */
   newPerDay: number;
   lastSetup: SetupChoice | null;
+  /** A word asked from the target side is heard, not read. */
+  listen: boolean;
+  /** A word asked from the native side is answered by typing its target side. */
+  typeAnswers: boolean;
 };

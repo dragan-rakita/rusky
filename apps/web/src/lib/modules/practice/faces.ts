@@ -32,8 +32,15 @@ export function gradeHint(state: CardState, grade: Grade): string {
 /**
  * Both faces of a card and what shows under it once turned: a word's note, or a grammar
  * card's rule and topic. A word is only its text; a grammar card carries its task as a label.
+ * A word heard first turns over to its written form, its meaning shown under the card.
  */
-export function describeCard(card: Card, front: Side, language: Language, level: LevelContent) {
+export function describeCard(
+  card: Card,
+  front: Side,
+  language: Language,
+  level: LevelContent,
+  listen = false,
+) {
   const langTag = (side: Side) => (side === 'target' ? language.code : language.native);
 
   if (card.kind === 'word') {
@@ -43,6 +50,14 @@ export function describeCard(card: Card, front: Side, language: Language, level:
         ? { side, text: card.target, lang: langTag(side), gender: card.gender, plural: card.plural }
         : { side, text: card.native, lang: langTag(side) };
     const details: CardDetail[] = card.note ? [{ key: 'NOTE', value: card.note }] : [];
+    if (listen && front === 'target') {
+      const meaning = { key: language.native.split('-')[0].toUpperCase(), value: card.native };
+      return {
+        front: { ...face('target'), listen: true },
+        back: face('target'),
+        details: [{ ...meaning, lang: language.native }, ...details],
+      };
+    }
     return { front: face(front), back: face(back), details };
   }
 

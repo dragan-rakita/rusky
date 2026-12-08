@@ -6,12 +6,16 @@ type CardFace = {
   /** A word's target face: the gender that colours its article, and the plural under it. */
   gender?: import('@rusky/core').Gender;
   plural?: string;
+  /** Heard, not read: the card shows a speaker in place of the text. */
+  listen?: boolean;
 };
 
 type CardDetail = {
   key: string;
   value: string;
   href?: string;
+  /** The language of the value, when it is not English. */
+  lang?: string;
 };
 
 type SessionParams = {

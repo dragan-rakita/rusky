@@ -20,6 +20,7 @@
     onclick={() => (sheetOpen = true)}
     class="flex min-h-11 items-center gap-2.5 self-start rounded-xl px-3 text-ink hover:bg-card"
   >
+    <span aria-hidden="true" class="text-[22px] leading-none">{content.language.flag}</span>
     <span lang={content.language.code} class="text-xl font-bold tracking-[-0.01em]">
       {content.language.name}
     </span>

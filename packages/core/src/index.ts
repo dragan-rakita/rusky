@@ -9,4 +9,7 @@ export * from './tracks';
 export * from './queue';
 export * from './content';
 export * from './gap';
+export * from './answer';
+export * from './reading';
+export * from './speech';
 export * from './oauth';

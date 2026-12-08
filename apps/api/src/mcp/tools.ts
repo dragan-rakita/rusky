@@ -3,7 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { GENDERS, isLevel, localDay, plainText, type Language } from '@rusky/core';
 import { languageOf, languages } from '../content/files';
-import { levelOverview } from '../content/overview';
+import { levelOverview, seenCards } from '../content/overview';
 import {
   addGapDrills,
   addGrammarCards,
@@ -11,7 +11,9 @@ import {
   ContentProblem,
   levelSources,
   removeGrammarCard,
+  removeReading,
   removeWord,
+  saveReading,
   saveTopic,
   setLessonTitle,
   updateGrammarCard,
@@ -186,7 +188,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     {
       title: 'Overview',
       description:
-        "Start here. The level's lessons (with word counts) and grammar topics (with drill-card counts), and how the learner is doing: cards per box, how many they marked done for good, how many count as learned (box 4 or 5, or done) out of all, how many are due, practice in the last 7 days, and the cards they missed most in the last 30 days — the ones worth revising in a lesson. A word is practised from both sides and counts once for each, with its own box; a missed word's `from` is the side it was shown from: `target` is the language being learned, `native` the learner's own.",
+        "Start here. The level's lessons (with word counts), grammar topics (with drill-card counts) and readings, and how the learner is doing: cards per box, how many they marked done for good, how many count as learned (box 4 or 5, or done) out of all, how many are due, practice in the last 7 days, and the cards they missed most in the last 30 days — the ones worth revising in a lesson. A word is practised from both sides and counts once for each, with its own box; a missed word's `from` is the side it was shown from: `target` is the language being learned, `native` the learner's own.",
       inputSchema: {
         ...levelArgs,
         today: z.iso
@@ -214,14 +216,22 @@ export function registerCardTools(server: McpServer, userId: string) {
         lesson: z.number().int().optional(),
         category: z.string().optional(),
         search: z.string().optional(),
+        seen: z
+          .boolean()
+          .optional()
+          .describe(
+            'true: only words the learner has practised at least once, from either side, the ones to build a reading from. false: only words not practised yet.',
+          ),
       },
       annotations: readOnly,
     },
-    safely(({ language, level, lesson, category, search }) => {
+    safely(({ language, level, lesson, category, search, seen }) => {
       const q = search ? plainText(search) : '';
+      const practised = seen === undefined ? null : seenCards(userId);
       return levelSources(scopeFor(userId, language, level)).words.filter(
         (w) =>
           (lesson === undefined || w.lesson === lesson) &&
+          (!practised || practised.has(w.id) === seen) &&
           (!category || w.category.toLowerCase() === category.toLowerCase()) &&
           (!q ||
             plainText(w.target).includes(q) ||
@@ -419,5 +429,67 @@ export function registerCardTools(server: McpServer, userId: string) {
       annotations: removes,
     },
     safely(({ language, level, id }) => removeGrammarCard(scopeFor(userId, language, level), id)),
+  );
+
+  server.registerTool(
+    'save_reading',
+    {
+      title: 'Save a reading',
+      description: `Saves a short text for the learner to read and hear in the app, built from their own words: a few short paragraphs (a scene, a dialogue, a message), every sentence natural and everyday. Use the words they have already practised (list_words with seen: true) and at most two or three new ones, added with add_words first. Write it as the level's cards are written: ${perLanguage((l) => l.tutor.sentence)} A word written as it is saved is found by itself, phrases too; any other form of a word (an inflected noun or verb, an adjective's ending) links to the word as {form|word as saved}: ${examples('link')}. The app underlines each word it finds, shows its card on a tap, and reads the text aloud. Separate paragraphs with a blank line; a single line break stays, for dialogue. Leave number out for a new reading, pass it to replace one. A link to a word the level does not have is refused. The answer lists the words of the text the level does not have, so you can add them or link them.`,
+      inputSchema: {
+        ...levelArgs,
+        number: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('The reading to replace; leave it out for a new one'),
+        title: z.string().min(1).describe('A short title in the language being learned'),
+        text: z.string().min(1),
+        translation: z
+          .string()
+          .optional()
+          .describe(
+            `The whole text in the learner's own language, paragraph for paragraph. ${perLanguage((l) => l.tutor.native)} The wrong script is refused.`,
+          ),
+      },
+      annotations: writes,
+    },
+    safely(({ language, level, ...r }) => saveReading(scopeFor(userId, language, level), r)),
+  );
+
+  server.registerTool(
+    'get_reading',
+    {
+      title: 'Reading',
+      description:
+        'One reading: its title, its text with its links, and its translation. Read it before replacing it.',
+      inputSchema: { ...levelArgs, number: z.number().int().positive() },
+      annotations: readOnly,
+    },
+    safely(({ language, level, number }) => {
+      const src = levelSources(scopeFor(userId, language, level));
+      const found = src.readings.find((r) => r.number === number);
+      if (!found) {
+        throw new ContentProblem(
+          `No reading ${number}. Readings: ${src.readings.map((r) => `${r.number} ${r.title}`).join(', ') || 'none yet'}.`,
+        );
+      }
+      return found;
+    }),
+  );
+
+  server.registerTool(
+    'remove_reading',
+    {
+      title: 'Remove a reading',
+      description:
+        'Deletes a reading. Only when the user asked for it: name it first and wait for their confirmation.',
+      inputSchema: { ...levelArgs, number: z.number().int().positive() },
+      annotations: removes,
+    },
+    safely(({ language, level, number }) =>
+      removeReading(scopeFor(userId, language, level), number),
+    ),
   );
 }

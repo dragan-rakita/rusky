@@ -30,6 +30,18 @@ function reviewsOf(userId: string): ReviewEvent[] {
     .all();
 }
 
+/** The cards the learner has graded at least once, from either side. */
+export function seenCards(userId: string): Set<string> {
+  return new Set(
+    db
+      .selectDistinct({ cardId: review.cardId })
+      .from(review)
+      .where(eq(review.userId, userId))
+      .all()
+      .map((r) => r.cardId),
+  );
+}
+
 /**
  * One document for a tutor: what the level holds (lessons, grammar topics) and how the
  * learner is doing with it — boxes, what is due, and the cards they keep missing. A word
@@ -98,6 +110,7 @@ export function levelOverview(s: Scope, today: string) {
       cards: src.grammarCards.filter((c) => c.topic === t.number).length,
       gapDrills: src.grammarCards.filter((c) => c.topic === t.number && c.mode === 'gap').length,
     })),
+    readings: src.readings.map((r) => ({ number: r.number, title: r.title })),
     totals: { words: src.words.length, grammarCards: src.grammarCards.length },
     progress: {
       boxes: Object.fromEntries(boxes.map((n, i) => [`box${i + 1}`, n])),

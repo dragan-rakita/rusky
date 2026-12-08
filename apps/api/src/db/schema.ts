@@ -355,3 +355,25 @@ export const grammarCard = sqliteTable(
     index('grammar_card_level_idx').on(t.userId, t.language, t.level),
   ],
 );
+
+/** Short texts to read, made from a level's words; numbered within the level like topics. */
+export const reading = sqliteTable(
+  'reading',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    level: text('level').notNull(),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    text: text('text').notNull(),
+    translation: text('translation').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(now).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(now)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.language, t.level, t.number] })],
+);

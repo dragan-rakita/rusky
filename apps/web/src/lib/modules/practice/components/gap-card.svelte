@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { parseGap, type GapResult, type GrammarCard } from '@rusky/core';
+  import { fillGap, parseGap, type GrammarCard } from '@rusky/core';
+  import SpeakButton from '$lib/modules/speech/components/speak-button.svelte';
   import Stressed from '$lib/modules/ui/components/stressed.svelte';
   import { cardTextSize } from '../faces';
 
-  let { card, lang, result }: { card: GrammarCard; lang: string; result: GapResult | null } =
-    $props();
+  let { card, lang, answered }: { card: GrammarCard; lang: string; answered: boolean } = $props();
 
   const gap = $derived(parseGap(card.prompt));
-  const shown = $derived(result ? (gap?.answers[0] ?? '') : card.hint);
+  const shown = $derived(answered ? (gap?.answers[0] ?? '') : card.hint);
   const size = $derived(
     cardTextSize(
       (gap?.before ?? '') + (shown.length > 3 ? shown : '·····') + (gap?.after ?? card.prompt),
@@ -47,10 +47,10 @@
           <span
             class={[
               'inline-block min-w-[2.5em] border-b-2 px-1 leading-[1.15]',
-              result ? 'border-target' : 'border-dashed border-strong font-medium text-muted',
+              answered ? 'border-target' : 'border-dashed border-strong font-medium text-muted',
             ]}
           >
-            {#if result}
+            {#if answered}
               <Stressed text={shown} />
             {:else if shown}
               <span class="text-[0.8em]"><Stressed text={shown} stress={false} /></span>
@@ -64,5 +64,8 @@
         {/if}
       </span>
     </p>
+    {#if answered}
+      <SpeakButton text={fillGap(card.prompt)} class="absolute right-1 bottom-1" />
+    {/if}
   </div>
 </div>
