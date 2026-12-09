@@ -4,6 +4,7 @@ import {
   isDue,
   isLearned,
   MAX_BOX,
+  quizScore,
   replay,
   trackId,
   tracksOf,
@@ -111,6 +112,18 @@ export function levelOverview(s: Scope, today: string) {
       gapDrills: src.grammarCards.filter((c) => c.topic === t.number && c.mode === 'gap').length,
     })),
     readings: src.readings.map((r) => ({ number: r.number, title: r.title })),
+    tests: src.quizzes.map((q) => {
+      const last = q.attempts.at(-1);
+      return {
+        number: q.number,
+        title: q.title,
+        lessons: q.lessons,
+        topics: q.topics,
+        questions: q.questions.length,
+        taken: q.attempts.length,
+        lastResult: last ? quizScore(last.answers) : null,
+      };
+    }),
     totals: { words: src.words.length, grammarCards: src.grammarCards.length },
     progress: {
       boxes: Object.fromEntries(boxes.map((n, i) => [`box${i + 1}`, n])),

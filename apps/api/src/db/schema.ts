@@ -7,6 +7,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import type { QuizAnswer, QuizQuestion } from '@rusky/core';
 
 const now = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
 
@@ -376,4 +377,52 @@ export const reading = sqliteTable(
       .notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.language, t.level, t.number] })],
+);
+
+/** A test on a few lessons and topics, written by Claude; numbered within the level like readings. */
+export const quiz = sqliteTable(
+  'quiz',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    level: text('level').notNull(),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    lessons: text('lessons', { mode: 'json' }).$type<number[]>().notNull(),
+    topics: text('topics', { mode: 'json' }).$type<number[]>().notNull(),
+    questions: text('questions', { mode: 'json' }).$type<QuizQuestion[]>().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(now).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(now)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.language, t.level, t.number] })],
+);
+
+/**
+ * A test taken once. `id` is made by the device, so a retried upload only fills in marks
+ * that were missing. `markedAt` is when Claude marked it, for the daily limit.
+ */
+export const quizAttempt = sqliteTable(
+  'quiz_attempt',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    language: text('language').notNull(),
+    level: text('level').notNull(),
+    quiz: integer('quiz').notNull(),
+    finishedAt: integer('finished_at').notNull(),
+    answers: text('answers', { mode: 'json' }).$type<QuizAnswer[]>().notNull(),
+    markedAt: integer('marked_at'),
+    receivedAt: integer('received_at').default(now).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    index('quiz_attempt_quiz_idx').on(t.userId, t.language, t.level, t.quiz),
+  ],
 );

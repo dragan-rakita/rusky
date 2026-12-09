@@ -19,6 +19,7 @@ const emptyLevel = (language: string, level: string): LevelContent => ({
   topics: [],
   grammarCards: [],
   readings: [],
+  quizzes: [],
 });
 
 class ContentStore {
@@ -38,6 +39,8 @@ class ContentStore {
   cards = $derived<Card[]>([...this.level.words, ...this.level.grammarCards]);
   /** Content cached before readings existed has none. */
   readings = $derived(this.level.readings ?? []);
+  /** Content cached before tests existed has none. */
+  quizzes = $derived(this.level.quizzes ?? []);
   tracks = $derived(tracksOf(this.cards));
   categories = $derived(new Set(this.level.words.map((w) => w.category)).size);
 
@@ -65,6 +68,10 @@ class ContentStore {
 
   reading(number: number) {
     return this.readings.find((r) => r.number === number);
+  }
+
+  quiz(number: number) {
+    return this.quizzes.find((q) => q.number === number);
   }
 
   /** The account's content as last downloaded, so it is there offline from the first paint. */

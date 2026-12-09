@@ -6,6 +6,7 @@ import { env } from './env';
 import { connections } from './routes/connections';
 import { content } from './routes/content';
 import { connector, registrationStatus, tokenErrors } from './routes/oauth';
+import { quizzes } from './routes/quizzes';
 import { sync } from './routes/sync';
 import type { AppEnv } from './types';
 
@@ -26,6 +27,7 @@ api.get('/health', (c) => c.json({ ok: true }));
 api.get('/registration', async (c) => c.json({ open: await isRegistrationOpen() }));
 api.route('/connections', connections);
 api.route('/content', content);
+api.route('/quizzes', quizzes);
 api.route('/sync', sync);
 
 const app = new Hono();

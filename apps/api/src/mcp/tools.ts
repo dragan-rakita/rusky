@@ -1,7 +1,16 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { GENDERS, isLevel, localDay, plainText, type Language } from '@rusky/core';
+import {
+  GENDERS,
+  isLevel,
+  localDay,
+  MAX_QUIZ_ANSWERS,
+  MAX_QUIZ_OTHERS,
+  MAX_QUIZ_QUESTIONS,
+  plainText,
+  type Language,
+} from '@rusky/core';
 import { languageOf, languages } from '../content/files';
 import { levelOverview, seenCards } from '../content/overview';
 import {
@@ -11,8 +20,10 @@ import {
   ContentProblem,
   levelSources,
   removeGrammarCard,
+  removeQuiz,
   removeReading,
   removeWord,
+  saveQuiz,
   saveReading,
   saveTopic,
   setLessonTitle,
@@ -154,6 +165,54 @@ const gapFields = {
     .describe(`The rule, shown after answering: ${examples('rule')}`),
 };
 
+const questionNote = z
+  .string()
+  .optional()
+  .describe('The rule or a short explanation, shown with the result');
+
+const testQuestion = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('translate'),
+    from: side.describe(
+      "The side the prompt is in: native for the learner's own language, to be typed in the one being learned; target for the other way round",
+    ),
+    prompt: z.string().min(1).describe('The word or the whole sentence to translate'),
+    answers: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(MAX_QUIZ_ANSWERS)
+      .describe(
+        'Every translation that is right as typed, the best one first: it is shown as the answer. Anything else the learner types is marked afterwards by its meaning.',
+      ),
+    note: questionNote,
+  }),
+  z.object({
+    kind: z.literal('gap'),
+    sentence: gapFields.sentence,
+    hint: gapFields.hint,
+    translation: gapFields.translation.optional(),
+    note: questionNote,
+  }),
+  z.object({
+    kind: z.literal('choice'),
+    prompt: z
+      .string()
+      .min(1)
+      .describe(
+        `What is asked: a word to pick the meaning of, a sentence with "…" where the answer goes, or a short question (${examples('prompt')})`,
+      ),
+    answer: z.string().min(1).describe('The right option'),
+    others: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(MAX_QUIZ_OTHERS)
+      .describe(
+        'Two or three wrong options a learner could really mix up with the right one. The app shuffles them.',
+      ),
+    note: questionNote,
+  }),
+]);
+
 function scopeFor(userId: string, language?: string, level?: string): Scope {
   const lang = languageOf(language?.trim().toLowerCase() ?? codes[0]);
   if (!lang) {
@@ -188,7 +247,7 @@ export function registerCardTools(server: McpServer, userId: string) {
     {
       title: 'Overview',
       description:
-        "Start here. The level's lessons (with word counts), grammar topics (with drill-card counts) and readings, and how the learner is doing: cards per box, how many they marked done for good, how many count as learned (box 4 or 5, or done) out of all, how many are due, practice in the last 7 days, and the cards they missed most in the last 30 days — the ones worth revising in a lesson. A word is practised from both sides and counts once for each, with its own box; a missed word's `from` is the side it was shown from: `target` is the language being learned, `native` the learner's own.",
+        "Start here. The level's lessons (with word counts), grammar topics (with drill-card counts), readings and tests (how often each was taken and the points of the last time), and how the learner is doing: cards per box, how many they marked done for good, how many count as learned (box 4 or 5, or done) out of all, how many are due, practice in the last 7 days, and the cards they missed most in the last 30 days — the ones worth revising in a lesson. A word is practised from both sides and counts once for each, with its own box; a missed word's `from` is the side it was shown from: `target` is the language being learned, `native` the learner's own.",
       inputSchema: {
         ...levelArgs,
         today: z.iso
@@ -491,5 +550,64 @@ export function registerCardTools(server: McpServer, userId: string) {
     safely(({ language, level, number }) =>
       removeReading(scopeFor(userId, language, level), number),
     ),
+  );
+
+  server.registerTool(
+    'save_test',
+    {
+      title: 'Save a test',
+      description: `Saves a test for the learner to take in the app, like a written test at school: questions on the lessons and grammar topics just covered, answered one after another with nothing shown until the end, then the points and every answer checked. Write 10 to 20 questions and mix the kinds. translate: a word or a whole sentence, from either side. gap: a sentence with one part to type, as in add_gap_drills. choice: the right option among a few wrong ones. Ask only for words and grammar the learner has had (get_overview, list_words), and go from easy to hard. Write the language being learned as the level's cards are written: ${perLanguage((l) => l.tutor.sentence)} The learner's own language: ${perLanguage((l) => l.tutor.native)} The wrong script is refused. Leave number out for a new test; pass it to replace one, which removes its results. Afterwards get_test shows what the learner answered.`,
+      inputSchema: {
+        ...levelArgs,
+        number: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('The test to replace; leave it out for a new one'),
+        title: z.string().min(1).describe('A short title in English, like "Lessons 3–5"'),
+        lessons: z.array(z.number().int().positive()).optional().describe('The lessons it covers'),
+        topics: z
+          .array(z.number().int().positive())
+          .optional()
+          .describe('The grammar topics it covers'),
+        questions: z.array(testQuestion).min(1).max(MAX_QUIZ_QUESTIONS),
+      },
+      annotations: writes,
+    },
+    safely(({ language, level, ...q }) => saveQuiz(scopeFor(userId, language, level), q)),
+  );
+
+  server.registerTool(
+    'get_test',
+    {
+      title: 'Test',
+      description:
+        "One test: its questions, and every time the learner took it with what they answered, the mark of each answer (right, half, wrong, or null while it is not marked yet), who gave it and the marker's comment. Read it to go over the mistakes in a lesson and to add drills for what was missed.",
+      inputSchema: { ...levelArgs, number: z.number().int().positive() },
+      annotations: readOnly,
+    },
+    safely(({ language, level, number }) => {
+      const src = levelSources(scopeFor(userId, language, level));
+      const found = src.quizzes.find((q) => q.number === number);
+      if (!found) {
+        throw new ContentProblem(
+          `No test ${number}. Tests: ${src.quizzes.map((q) => `${q.number} ${q.title}`).join(', ') || 'none yet'}.`,
+        );
+      }
+      return found;
+    }),
+  );
+
+  server.registerTool(
+    'remove_test',
+    {
+      title: 'Remove a test',
+      description:
+        'Deletes a test and its results. Only when the user asked for it: name it first and wait for their confirmation.',
+      inputSchema: { ...levelArgs, number: z.number().int().positive() },
+      annotations: removes,
+    },
+    safely(({ language, level, number }) => removeQuiz(scopeFor(userId, language, level), number)),
   );
 }

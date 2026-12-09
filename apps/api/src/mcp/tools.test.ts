@@ -15,6 +15,7 @@ const { db } = await import('../db');
 const { review, user } = await import('../db/schema');
 const { loadAllLevels } = await import('../content/store');
 const { createMcpServer } = await import('./server');
+const { submitAttempt } = await import('../quiz/attempts');
 
 const USER = 'user-1';
 const client = new Client({ name: 'test', version: '0' });
@@ -48,7 +49,7 @@ describe('the connector with two languages', () => {
     expect(instructions).toContain('Latin script (latinica)');
     expect(instructions).toContain('Call get_overview first');
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(18);
     const args = tools.find((t) => t.name === 'add_words')!.inputSchema.properties as Record<
       string,
       { description: string }
@@ -294,5 +295,149 @@ describe('the connector with two languages', () => {
     const fresh = (await call<Word[]>('list_words', { seen: false })).data!;
     expect(fresh.some((w) => w.id === 'ru-a1-w-021')).toBe(false);
     expect(fresh.length).toBe((await call<Word[]>('list_words')).data!.length - 1);
+  });
+});
+
+describe('tests', () => {
+  const questions = [
+    { kind: 'translate', from: 'native', prompt: 'Читам књигу.', answers: ['Я чита́ю кни́гу.'] },
+    { kind: 'translate', from: 'target', prompt: 'кни́га', answers: ['књига'] },
+    { kind: 'gap', sentence: 'Я [чита́ю] кни́гу.', hint: 'чита́ть', translation: 'Читам књигу.' },
+    { kind: 'choice', prompt: 'ты …', answer: 'зна́ешь', others: ['зна́ю', 'зна́ет'] },
+  ];
+  const attempt = {
+    language: 'ru',
+    level: 'a1.1',
+    quiz: 1,
+    id: 'attempt-1',
+    finishedAt: 5,
+    answers: [
+      { given: 'Я книга читаю' },
+      { given: 'књига' },
+      { given: 'читаю' },
+      { given: 'зна́ю' },
+    ],
+  };
+  type Tests = { tests: { taken: number; lastResult: unknown }[] };
+
+  it('saves a test, lists it in the overview and gives it to the app', async () => {
+    const saved = await call('save_test', { title: 'Lessons 1–2', lessons: [2, 1], questions });
+    expect(saved.data).toEqual({
+      number: 1,
+      title: 'Lessons 1–2',
+      created: true,
+      questions: 4,
+      resultsRemoved: 0,
+    });
+    expect((await call<Tests>('get_overview')).data!.tests).toEqual([
+      {
+        number: 1,
+        title: 'Lessons 1–2',
+        lessons: [1, 2],
+        topics: [],
+        questions: 4,
+        taken: 0,
+        lastResult: null,
+      },
+    ]);
+    const quiz = loadAllLevels(USER).levels['ru/a1.1'].quizzes[0];
+    expect(quiz.questions[2]).toEqual({ ...questions[2], note: '' });
+    expect(quiz.attempts).toEqual([]);
+  });
+
+  it('refuses a test with a broken question, naming each one', async () => {
+    const bad = await call('save_test', {
+      title: 'Broken',
+      questions: [
+        { kind: 'translate', from: 'native', prompt: 'Citam.', answers: ['Я чита́ю.'] },
+        { kind: 'gap', sentence: 'Я чита́ю.' },
+      ],
+    });
+    expect(bad.error).toMatch(/^Nothing was saved\. Question 1: the prompt "Citam\." has Latin/);
+    expect(bad.error).toContain('Question 2: "Я чита́ю." needs exactly one part in square brackets');
+    expect(loadAllLevels(USER).levels['ru/a1.1'].quizzes).toHaveLength(1);
+  });
+
+  it('marks an attempt itself, asks a marker for the rest and keeps a mark once given', async () => {
+    const asked: number[][] = [];
+    const marker = async (_language: unknown, _level: string, items: { item: number }[]) => {
+      asked.push(items.map((i) => i.item));
+      return new Map(items.map((i) => [i.item, { mark: 'half' as const, comment: 'Падеж.' }]));
+    };
+    const version = loadAllLevels(USER).version;
+
+    const unmarked = await submitAttempt(USER, attempt, null);
+    expect(unmarked.attempt.answers.map((a) => a.mark)).toEqual([null, 'right', 'right', 'wrong']);
+    expect(unmarked.contentVersion).toBe(version + 1);
+
+    const marked = await submitAttempt(USER, attempt, marker);
+    expect(asked).toEqual([[0]]);
+    expect(marked.attempt.answers[0]).toEqual({
+      given: 'Я книга читаю',
+      mark: 'half',
+      by: 'claude',
+      comment: 'Падеж.',
+    });
+
+    const again = await submitAttempt(
+      USER,
+      { ...attempt, answers: attempt.answers.map((a) => ({ ...a, mark: 'right' as const })) },
+      marker,
+    );
+    expect(asked).toHaveLength(1);
+    expect(again.attempt.answers.map((a) => a.by)).toEqual(['claude', 'app', 'app', 'app']);
+
+    const test = (await call<{ attempts: unknown[] }>('get_test', { number: 1 })).data!;
+    expect(test.attempts).toEqual([marked.attempt]);
+    expect((await call<Tests>('get_overview')).data!.tests[0]).toMatchObject({
+      taken: 1,
+      lastResult: { points: 2.5, of: 4, unmarked: 0 },
+    });
+  });
+
+  it("takes the learner's own mark where nobody else gave one", async () => {
+    const own = await submitAttempt(
+      USER,
+      {
+        ...attempt,
+        id: 'attempt-2',
+        answers: [
+          { given: 'Книгу читаю я', mark: 'right' },
+          { given: '' },
+          { given: 'читает', mark: 'right' },
+          { given: '' },
+        ],
+      },
+      null,
+    );
+    expect(own.attempt.answers.map((a) => [a.mark, a.by])).toEqual([
+      ['right', 'self'],
+      ['wrong', 'app'],
+      ['wrong', 'app'],
+      ['wrong', 'app'],
+    ]);
+  });
+
+  it('refuses an attempt at a test that is gone or was rewritten', async () => {
+    await expect(submitAttempt(USER, { ...attempt, quiz: 9 }, null)).rejects.toThrow(
+      'There is no test 9.',
+    );
+    await expect(
+      submitAttempt(USER, { ...attempt, answers: [{ given: '' }] }, null),
+    ).rejects.toThrow('Test 1 has changed since it was taken.');
+  });
+
+  it('drops the results of a test that is replaced, and the test when it is removed', async () => {
+    const replaced = await call('save_test', {
+      number: 1,
+      title: 'Lessons 1–2',
+      questions: questions.slice(0, 2),
+    });
+    expect(replaced.data).toMatchObject({ created: false, questions: 2, resultsRemoved: 2 });
+    expect((await call('remove_test', { number: 1 })).data).toEqual({
+      number: 1,
+      title: 'Lessons 1–2',
+    });
+    expect((await call('get_test', { number: 1 })).error).toBe('No test 1. Tests: none yet.');
   });
 });
