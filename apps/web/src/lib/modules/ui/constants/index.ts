@@ -43,6 +43,9 @@ export const NAV_TABS = [
 /** How far the page has to move before the tab bar shrinks or grows back, in pixels. */
 export const TAB_SCROLL_SLACK = 8;
 
+/** The least room left between a field being typed in and the keyboard, in pixels. */
+export const KEYBOARD_GAP = 16;
+
 /** The width of the button a row swiped left uncovers, in pixels. */
 export const SWIPE_ACTION_WIDTH = 88;
 

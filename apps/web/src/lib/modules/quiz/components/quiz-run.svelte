@@ -12,6 +12,7 @@
   import { content } from '$lib/modules/content/content.svelte';
   import GapCard from '$lib/modules/practice/components/gap-card.svelte';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
+  import { focusInPlace } from '$lib/modules/ui/keyboard';
   import Stressed from '$lib/modules/ui/components/stressed.svelte';
   import { QUESTION_LABEL } from '../constants';
   import { plural } from '../describe';
@@ -58,7 +59,7 @@
 
   function go(to: number) {
     index = to;
-    void tick().then(() => input?.focus());
+    void tick().then(() => input?.focus({ preventScroll: true }));
   }
 
   function next(e?: SubmitEvent) {
@@ -141,6 +142,7 @@
         <form id="quiz-form" onsubmit={next}>
           <input
             bind:this={input}
+            {@attach focusInPlace}
             bind:value={given[index]}
             lang={side === 'target' ? content.language.code : content.language.native}
             aria-label={q.kind === 'gap' ? 'The missing part' : `Your translation in ${answerIn}`}

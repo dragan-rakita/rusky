@@ -27,6 +27,7 @@
   import { settings } from '$lib/modules/settings/settings.svelte';
   import { speech } from '$lib/modules/speech/speech.svelte';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
+  import { focusInPlace } from '$lib/modules/ui/keyboard';
   import Stressed from '$lib/modules/ui/components/stressed.svelte';
 
   const params = parseSessionParams(page.url);
@@ -108,7 +109,7 @@
     index = next;
     setTimeout(() => (instant = false), SNAP_BACK_MS);
     if (listening) hear();
-    void tick().then(() => answerInput?.focus());
+    void tick().then(() => answerInput?.focus({ preventScroll: true }));
   }
 
   function flip() {
@@ -175,6 +176,7 @@
   <form id="answer-form" onsubmit={checkTyped}>
     <input
       bind:this={answerInput}
+      {@attach focusInPlace}
       bind:value={typed}
       lang={content.language.code}
       aria-label={label}
