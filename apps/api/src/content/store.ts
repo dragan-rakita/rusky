@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import { marked } from 'marked';
 import {
   buildLevel,
@@ -9,6 +9,7 @@ import {
   nativeScript,
   normalizeAnswer,
   parseGap,
+  quizProblems,
   readingParts,
   slugify,
   splitArticle,
@@ -20,12 +21,25 @@ import {
   type Language,
   type LevelContent,
   type LevelSources,
+  type Quiz,
+  type QuizAnswer,
+  type QuizAttempt,
+  type QuizQuestion,
   type Reading,
   type Side,
   type WordCard,
 } from '@rusky/core';
 import { db } from '../db';
-import { contentState, grammarCard, grammarTopic, lesson, reading, word } from '../db/schema';
+import {
+  contentState,
+  grammarCard,
+  grammarTopic,
+  lesson,
+  quiz,
+  quizAttempt,
+  reading,
+  word,
+} from '../db/schema';
 import { languageOf, seedSources } from './files';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -68,7 +82,14 @@ function requireArticleGender(lang: Language, target: string, gender: Gender | '
 }
 
 const inLevel = <
-  T extends typeof word | typeof grammarCard | typeof lesson | typeof grammarTopic | typeof reading,
+  T extends
+    | typeof word
+    | typeof grammarCard
+    | typeof lesson
+    | typeof grammarTopic
+    | typeof reading
+    | typeof quiz
+    | typeof quizAttempt,
 >(
   table: T,
   s: Scope,
@@ -186,6 +207,32 @@ const toGrammarCard = (r: typeof grammarCard.$inferSelect): GrammarCard => ({
   translation: r.translation,
 });
 
+/** The level's tests in order, each with its attempts, oldest first. */
+function levelQuizzes(s: Scope): Quiz[] {
+  const attempts = db
+    .select()
+    .from(quizAttempt)
+    .where(inLevel(quizAttempt, s))
+    .orderBy(asc(quizAttempt.finishedAt))
+    .all();
+  return db
+    .select()
+    .from(quiz)
+    .where(inLevel(quiz, s))
+    .orderBy(asc(quiz.number))
+    .all()
+    .map((q) => ({
+      number: q.number,
+      title: q.title,
+      lessons: q.lessons,
+      topics: q.topics,
+      questions: q.questions,
+      attempts: attempts
+        .filter((a) => a.quiz === q.number)
+        .map((a): QuizAttempt => ({ id: a.id, finishedAt: a.finishedAt, answers: a.answers })),
+    }));
+}
+
 export function levelSources(s: Scope): LevelSources {
   ensureContent(s.userId);
   return {
@@ -234,13 +281,14 @@ export function levelSources(s: Scope): LevelSources {
       .where(inLevel(reading, s))
       .orderBy(asc(reading.number))
       .all(),
+    quizzes: levelQuizzes(s),
   };
 }
 
 /** Every level the account has, rendered as the app shows it. */
 export function loadAllLevels(userId: string): { version: number; levels: Record<string, LevelContent> } {
   const version = ensureContent(userId);
-  // A level exists once it has a lesson, a grammar topic or a reading, whichever comes first.
+  // A level exists once it has a lesson, a grammar topic, a reading or a test, whichever comes first.
   const pairs = [
     ...db
       .selectDistinct({ language: lesson.language, level: lesson.level })
@@ -256,6 +304,11 @@ export function loadAllLevels(userId: string): { version: number; levels: Record
       .selectDistinct({ language: reading.language, level: reading.level })
       .from(reading)
       .where(eq(reading.userId, userId))
+      .all(),
+    ...db
+      .selectDistinct({ language: quiz.language, level: quiz.level })
+      .from(quiz)
+      .where(eq(quiz.userId, userId))
       .all(),
   ];
   const levels: Record<string, LevelContent> = {};
@@ -662,4 +715,145 @@ export function removeReading(s: Scope, number: number) {
     if (!removed) throw new ContentProblem(`No reading ${number}.`);
     return removed;
   });
+}
+
+// ─── Tests ───
+
+/** A question as a tutor sends it: the texts that can be left out may be missing. */
+export type NewQuizQuestion =
+  | { kind: 'translate'; from: Side; prompt: string; answers: string[]; note?: string }
+  | { kind: 'gap'; sentence: string; hint?: string; translation?: string; note?: string }
+  | { kind: 'choice'; prompt: string; answer: string; others: string[]; note?: string };
+
+export type NewQuiz = {
+  number?: number;
+  title: string;
+  lessons?: number[];
+  topics?: number[];
+  questions: NewQuizQuestion[];
+};
+
+const trimmed = (texts: string[]) => [...new Set(texts.map((t) => t.trim()).filter(Boolean))];
+
+function toQuizQuestion(q: NewQuizQuestion): QuizQuestion {
+  const note = q.note?.trim() ?? '';
+  if (q.kind === 'translate') {
+    return { kind: q.kind, from: q.from, prompt: q.prompt.trim(), answers: trimmed(q.answers), note };
+  }
+  if (q.kind === 'gap') {
+    return {
+      kind: q.kind,
+      sentence: q.sentence.trim(),
+      hint: q.hint?.trim() ?? '',
+      translation: q.translation?.trim() ?? '',
+      note,
+    };
+  }
+  return {
+    kind: q.kind,
+    prompt: q.prompt.trim(),
+    answer: q.answer.trim(),
+    others: q.others.map((o) => o.trim()).filter(Boolean),
+    note,
+  };
+}
+
+/**
+ * Saves a test, as a new one or over the one with its number. Replacing one removes its
+ * results: they were answers to other questions.
+ */
+export function saveQuiz(s: Scope, q: NewQuiz) {
+  const lang = langOf(s);
+  const questions = q.questions.map(toQuizQuestion);
+  const problems = quizProblems(questions, lang);
+  if (problems.length) throw new ContentProblem(`Nothing was saved. ${problems.join(' ')}`);
+  return change(s.userId, (tx) => {
+    const numbers = tx
+      .select({ number: quiz.number })
+      .from(quiz)
+      .where(inLevel(quiz, s))
+      .all()
+      .map((x) => x.number);
+    const row = {
+      number: q.number ?? Math.max(0, ...numbers) + 1,
+      title: q.title.trim(),
+      lessons: [...new Set(q.lessons ?? [])].sort((a, b) => a - b),
+      topics: [...new Set(q.topics ?? [])].sort((a, b) => a - b),
+      questions,
+    };
+    tx.insert(quiz)
+      .values({ ...s, ...row })
+      .onConflictDoUpdate({
+        target: [quiz.userId, quiz.language, quiz.level, quiz.number],
+        set: { title: row.title, lessons: row.lessons, topics: row.topics, questions },
+      })
+      .run();
+    const dropped = tx
+      .delete(quizAttempt)
+      .where(and(inLevel(quizAttempt, s), eq(quizAttempt.quiz, row.number)))
+      .returning({ id: quizAttempt.id })
+      .all();
+    return {
+      number: row.number,
+      title: row.title,
+      created: !numbers.includes(row.number),
+      questions: questions.length,
+      resultsRemoved: dropped.length,
+    };
+  });
+}
+
+export function removeQuiz(s: Scope, number: number) {
+  return change(s.userId, (tx) => {
+    const removed = tx
+      .delete(quiz)
+      .where(and(inLevel(quiz, s), eq(quiz.number, number)))
+      .returning({ number: quiz.number, title: quiz.title })
+      .get();
+    if (!removed) throw new ContentProblem(`No test ${number}.`);
+    tx.delete(quizAttempt)
+      .where(and(inLevel(quizAttempt, s), eq(quizAttempt.quiz, number)))
+      .run();
+    return removed;
+  });
+}
+
+export function quizOf(s: Scope, number: number): Quiz | undefined {
+  ensureContent(s.userId);
+  return levelQuizzes(s).find((q) => q.number === number);
+}
+
+/** Stores an attempt, new or with more of its answers marked, and returns the content version. */
+export function saveAttempt(
+  s: Scope,
+  number: number,
+  attempt: { id: string; finishedAt: number; answers: QuizAnswer[] },
+  markedAt: number | null,
+): number {
+  ensureContent(s.userId);
+  return db.transaction((tx) => {
+    tx.insert(quizAttempt)
+      .values({ ...s, ...attempt, quiz: number, markedAt })
+      .onConflictDoUpdate({
+        target: [quizAttempt.userId, quizAttempt.id],
+        set: { answers: attempt.answers, ...(markedAt ? { markedAt } : {}) },
+      })
+      .run();
+    return bump(tx, s.userId);
+  });
+}
+
+/** How many of the account's attempts Claude has marked since a moment. */
+export function attemptsMarkedSince(userId: string, since: number): number {
+  return db
+    .select({ id: quizAttempt.id })
+    .from(quizAttempt)
+    .where(
+      and(
+        eq(quizAttempt.userId, userId),
+        isNotNull(quizAttempt.markedAt),
+        gt(quizAttempt.markedAt, since),
+      ),
+    )
+    .all().length;
 }

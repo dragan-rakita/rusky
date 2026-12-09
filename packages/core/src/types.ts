@@ -87,6 +87,55 @@ export type Reading = {
   translation: string;
 };
 
+/** What one answer of a test is worth: a point, half a point, nothing. */
+export type QuizMark = 'right' | 'half' | 'wrong';
+
+/**
+ * One question of a test. `translate`: the prompt typed in the other language, a word or a
+ * whole sentence. `gap`: a sentence with one part to type, written as a gap drill is.
+ * `choice`: the right answer picked from a few.
+ */
+export type QuizQuestion =
+  | {
+      kind: 'translate';
+      /** The side the prompt is in; the answer is typed in the other one. */
+      from: Side;
+      prompt: string;
+      /** The answers that are right as typed, the one to show first. */
+      answers: string[];
+      note: string;
+    }
+  | { kind: 'gap'; sentence: string; hint: string; translation: string; note: string }
+  | { kind: 'choice'; prompt: string; answer: string; others: string[]; note: string };
+
+export type QuizAnswer = {
+  /** What the learner typed or picked; empty when the question was skipped. */
+  given: string;
+  /** Null until it is marked: a translation that matches no answer waits for a marker. */
+  mark: QuizMark | null;
+  by: 'app' | 'claude' | 'self' | null;
+  /** The marker's line on what was wrong, in the native language, or empty. */
+  comment: string;
+};
+
+/** A test taken once, made on the device like a review. Answers are in the questions' order. */
+export type QuizAttempt = {
+  id: string;
+  /** Epoch milliseconds on the device that took the test. */
+  finishedAt: number;
+  answers: QuizAnswer[];
+};
+
+/** A test on a few lessons and grammar topics, with every attempt at it, oldest first. */
+export type Quiz = {
+  number: number;
+  title: string;
+  lessons: number[];
+  topics: number[];
+  questions: QuizQuestion[];
+  attempts: QuizAttempt[];
+};
+
 export type LevelContent = {
   language: string;
   level: string;
@@ -95,6 +144,7 @@ export type LevelContent = {
   topics: GrammarTopic[];
   grammarCards: GrammarCard[];
   readings: Reading[];
+  quizzes: Quiz[];
 };
 
 /** One entry of `content/languages.json`: everything the code knows about a language. */
@@ -222,9 +272,25 @@ export type LevelSources = {
   topics: GrammarTopicSource[];
   grammarCards: GrammarCard[];
   readings: Reading[];
+  quizzes: Quiz[];
 };
 
 export type ContentResponse = {
   version: number;
   levels: Record<string, LevelContent>;
+};
+
+/** A finished test going up. A mark is only sent for an answer the learner marked themself. */
+export type QuizAttemptRequest = {
+  language: string;
+  level: string;
+  quiz: number;
+  id: string;
+  finishedAt: number;
+  answers: { given: string; mark?: QuizMark | null }[];
+};
+
+export type QuizAttemptResponse = {
+  attempt: QuizAttempt;
+  contentVersion: number;
 };

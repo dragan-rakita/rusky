@@ -8,6 +8,7 @@
   import { auth } from '$lib/modules/auth/auth.svelte';
   import { content } from '$lib/modules/content/content.svelte';
   import { progress } from '$lib/modules/progress/progress.svelte';
+  import { quizzes } from '$lib/modules/quiz/quiz.svelte';
   import { THEME_COLORS } from '$lib/modules/settings/constants';
   import { settings } from '$lib/modules/settings/settings.svelte';
   import { speech } from '$lib/modules/speech/speech.svelte';
@@ -49,12 +50,14 @@
     void content
       .loadCached()
       .then(() => progress.load())
+      .then(() => quizzes.load())
       .then(() => auth.refresh())
-      .then(() => progress.sync());
+      .then(() => progress.sync())
+      .then(() => quizzes.upload());
 
     const resync = () => {
       online = navigator.onLine;
-      if (document.visibilityState === 'visible') void progress.sync();
+      if (document.visibilityState === 'visible') void progress.sync().then(() => quizzes.upload());
     };
     const offline = () => (online = false);
     window.addEventListener('online', resync);

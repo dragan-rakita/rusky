@@ -1,4 +1,4 @@
-import { BookOpen, Layers, List, SlidersHorizontal, Table2 } from '@lucide/svelte';
+import { BookOpen, ClipboardCheck, Layers, List, SlidersHorizontal, Table2 } from '@lucide/svelte';
 import type { Gender } from '@rusky/core';
 
 /** Routes that show the bottom tab bar; practice and forms take the whole screen. */
@@ -9,6 +9,7 @@ export const TAB_ROUTES = [
   '/grammar/[slug]',
   '/read',
   '/read/[number]',
+  '/tests',
   '/profile',
 ];
 
@@ -16,7 +17,7 @@ export const TAB_ROUTES = [
 export const SIDEBAR_ROUTES = [...TAB_ROUTES, '/setup', '/profile/password'];
 
 /** Routes without the sidebar that still widen their column on a wide screen. */
-export const FOCUS_ROUTES = ['/practice'];
+export const FOCUS_ROUTES = ['/practice', '/tests/[number]'];
 
 /** Tailwind's `lg` breakpoint, for the few places script has to know the layout. */
 export const DESKTOP_QUERY = '(min-width: 64rem)';
@@ -31,6 +32,12 @@ export const NAV_TABS = [
     match: (p: string) => p.startsWith('/grammar'),
   },
   { href: '/read', label: 'Read', icon: BookOpen, match: (p: string) => p.startsWith('/read') },
+  {
+    href: '/tests',
+    label: 'Tests',
+    icon: ClipboardCheck,
+    match: (p: string) => p.startsWith('/tests'),
+  },
 ];
 
 /** How far the page has to move before the tab bar shrinks or grows back, in pixels. */
