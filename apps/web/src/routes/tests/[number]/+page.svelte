@@ -35,7 +35,7 @@
     onagain={() => (running = true)}
   />
 {:else}
-  <div class="flex min-h-[calc(100svh-var(--safe-top))] flex-col">
+  <div class="flex min-h-[calc(var(--screen-h)-var(--safe-top))] flex-col">
     <BackLink href="/tests" label="Tests" />
     <div class="flex flex-1 flex-col justify-center px-5">
       <div class={[MONO_LABEL, 'text-muted']}>TEST {quiz.number}</div>

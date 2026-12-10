@@ -222,7 +222,7 @@
   {/each}
 {/snippet}
 
-<div class="flex min-h-[calc(100svh-var(--safe-top))] flex-col">
+<div class="flex min-h-[calc(var(--screen-h)-var(--safe-top))] flex-col">
   <div class="flex h-14 items-center justify-between pt-2 pr-4 pl-2">
     <div class="w-20">
       <a

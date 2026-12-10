@@ -58,7 +58,7 @@
   }
 </script>
 
-<div class="flex min-h-[calc(100svh-var(--safe-top))] flex-col justify-center px-5 py-10">
+<div class="flex min-h-[calc(var(--screen-h)-var(--safe-top))] flex-col justify-center px-5 py-10">
   <div class="rounded-[18px] border border-line bg-card p-6 shadow-soft">
     <div aria-hidden="true" class="relative mb-5 h-[54px] w-[96px]">
       <MiniCard class="absolute top-0 left-3 rotate-[5deg]" side="native" />
