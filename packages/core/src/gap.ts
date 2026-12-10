@@ -1,3 +1,4 @@
+import { straightApostrophes } from './languages';
 import { ACUTE } from './stress';
 import type { BoxGrade, Language } from './types';
 
@@ -39,11 +40,11 @@ const OUTER = /^[\s.,!?;:…"'«»„“”()-]+|[\s.,!?;:…"'«»„“”()-]
 
 /**
  * What counts when comparing a typed answer: not case or outer punctuation, not stress
- * marks where the language has them, and not its equal spellings (ё as е, ß as ss).
+ * marks where the language has them, and not its equal spellings (ё as е, ß as ss, ’ as ').
  */
 export function normalizeAnswer(text: string, language: Language): string {
   let t = language.stress ? text.normalize('NFD').replaceAll(ACUTE, '') : text;
-  t = t.normalize('NFC').toLowerCase();
+  t = straightApostrophes(t.normalize('NFC').toLowerCase());
   for (const [from, to] of Object.entries(language.fold ?? {})) t = t.replaceAll(from, to);
   return t.replace(/\s+/g, ' ').replace(OUTER, '');
 }

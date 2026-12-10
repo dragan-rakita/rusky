@@ -174,8 +174,13 @@ export type Language = {
   fold?: Record<string, string>;
   /** A missing or extra diacritic is a wrong answer, never a typo: schon is not schön. */
   exactMarks?: boolean;
-  /** The articles nouns are written with and the gender each one shows: der → m. */
-  articles?: Record<string, Gender>;
+  /**
+   * The articles nouns are written with and the gender each one shows: der → m. An article
+   * that shows either gender lists both, and the noun's own gender decides: l' → [m, f].
+   */
+  articles?: Record<string, Gender | Gender[]>;
+  /** An apostrophe joins an elided word to the next (l'amico, dell'acqua): a reading splits there. */
+  elision?: boolean;
   /** BCP 47 tag of the voice that reads the language aloud (de-DE); the code when left out. */
   speech?: string;
   /** Words for the small decorative cards in the app. */

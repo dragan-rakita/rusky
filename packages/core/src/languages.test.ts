@@ -6,6 +6,7 @@ import {
   idNumber,
   isLevel,
   nativeScript,
+  nounGenders,
   parseLanguages,
   parseLevelFiles,
   splitArticle,
@@ -14,11 +15,11 @@ import {
 } from './index';
 
 const languages = parseLanguages(registry);
-const [ru, de] = languages;
+const [ru, de, it_] = languages;
 
 describe('language registry', () => {
-  it('lists Russian first, then German, each with its own rules', () => {
-    expect(languages.map((l) => l.code)).toEqual(['ru', 'de']);
+  it('lists Russian first, then German and Italian, each with its own rules', () => {
+    expect(languages.map((l) => l.code)).toEqual(['ru', 'de', 'it']);
     expect(ru).toMatchObject({ english: 'Russian', native: 'sr-Cyrl', stress: true });
     expect(ru.levels).toEqual(['a1.1']);
     expect(ru.articles).toBeUndefined();
@@ -26,6 +27,16 @@ describe('language registry', () => {
     expect(de.levels).toEqual(['a1.1']);
     expect(de.articles).toEqual({ der: 'm', die: 'f', das: 'n' });
     expect(de.fold).toEqual({ ß: 'ss' });
+    expect(it_).toMatchObject({ english: 'Italian', native: 'sr-Latn', stress: false });
+    expect(it_).toMatchObject({ exactMarks: true, elision: true, speech: 'it-IT' });
+    expect(it_.levels).toEqual(['a1.1']);
+    expect(it_.articles?.["l'"]).toEqual(['m', 'f']);
+  });
+
+  it('knows the genders of each language from its articles', () => {
+    expect(nounGenders(ru)).toEqual([]);
+    expect(nounGenders(de)).toEqual(['m', 'f', 'n']);
+    expect(nounGenders(it_)).toEqual(['m', 'f']);
   });
 
   it('writes the native side in Cyrillic for Russian and in Latin for German', () => {
@@ -46,6 +57,9 @@ describe('language registry', () => {
     const flag = copy();
     delete (flag[0] as { flag?: string }).flag;
     expect(() => parseLanguages(flag)).toThrow(/ru has no flag/);
+    const gender = copy();
+    gender[2].articles = { "l'": ['m', 'x'] } as never;
+    expect(() => parseLanguages(gender)).toThrow(/it: an article's gender/);
   });
 });
 
@@ -97,6 +111,8 @@ describe('the script of the native side', () => {
     expect(foreignScript('Šta radiš? Đak, čovjek, žena.', de)).toBeNull();
     expect(foreignScript('вријеме', de)).toBe('Cyrillic');
     expect(foreignScript('sto (сто)', de)).toBe('Cyrillic');
+    expect(foreignScript('pas, djevojka', it_)).toBeNull();
+    expect(foreignScript('пас', it_)).toBe('Cyrillic');
   });
 });
 
@@ -119,13 +135,18 @@ describe('German words', () => {
   });
 
   it('splits the article off a noun, and only where the language has articles', () => {
-    expect(splitArticle('der Tisch', de)).toEqual({ article: 'der', rest: ' Tisch', gender: 'm' });
-    expect(splitArticle('Die Lampe', de)).toMatchObject({ article: 'Die', gender: 'f' });
-    expect(splitArticle('das Kind', de)).toMatchObject({ gender: 'n' });
+    expect(splitArticle('der Tisch', de)).toEqual({
+      article: 'der',
+      rest: ' Tisch',
+      genders: ['m'],
+    });
+    expect(splitArticle('Die Lampe', de)).toMatchObject({ article: 'Die', genders: ['f'] });
+    expect(splitArticle('das Kind', de)).toMatchObject({ genders: ['n'] });
     expect(splitArticle('wohnen', de)).toBeNull();
     expect(splitArticle('derselbe Mann', de)).toBeNull();
     expect(splitArticle('constructor x', de)).toBeNull();
     expect(splitArticle('der Tisch', ru)).toBeNull();
+    expect(splitArticle("geht's", de)).toBeNull();
   });
 
   it('reads gender and plural from a words file', () => {
@@ -145,5 +166,27 @@ describe('German words', () => {
     expect(verb).not.toHaveProperty('plural');
     const wrong = files.words.replace(',m,die Tische', ',x,die Tische');
     expect(() => parseLevelFiles({ ...files, words: wrong }, 'de', 'a1.1')).toThrow(/gender "x"/);
+  });
+});
+
+describe('Italian words', () => {
+  it('splits an elided article off its noun, and leaves the gender to the noun', () => {
+    expect(splitArticle("l'amico", it_)).toEqual({
+      article: "l'",
+      rest: 'amico',
+      genders: ['m', 'f'],
+    });
+    expect(splitArticle('L’acqua', it_)).toMatchObject({ article: 'L’', rest: 'acqua' });
+    expect(splitArticle('lo zaino', it_)).toMatchObject({ rest: ' zaino', genders: ['m'] });
+    expect(splitArticle('la casa', it_)).toMatchObject({ genders: ['f'] });
+    expect(splitArticle('gli occhiali', it_)).toMatchObject({ genders: ['m'] });
+    expect(splitArticle('abitare', it_)).toBeNull();
+    expect(splitArticle("dell'amico", it_)).toBeNull();
+  });
+
+  it('counts either apostrophe as the same, and keeps accented letters apart', () => {
+    expect(wordKey('l’amico', it_)).toBe(wordKey("L'amico", it_));
+    expect(wordKey('e', it_)).not.toBe(wordKey('è', it_));
+    expect(wordKey('perché', it_)).not.toBe(wordKey('perchè', it_));
   });
 });

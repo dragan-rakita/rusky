@@ -9,7 +9,7 @@ import {
   parseLevelFiles,
 } from './index';
 
-const [ru, de] = parseLanguages(registry);
+const [ru, de, it_] = parseLanguages(registry);
 
 describe('gap sentences', () => {
   it('splits a sentence around its one gap', () => {
@@ -64,6 +64,21 @@ describe('gap sentences', () => {
     expect(checkGap('schön', ['schön'], de)).toBe('right');
     expect(checkGap('wohnst', ['wohnt'], de)).toBe('close');
     expect(checkGap('Cafe', ['Café'], de)).toBe('wrong');
+  });
+
+  it('keeps Italian accents: a missing or a wrong one is wrong, not a typo', () => {
+    expect(checkGap('città', ['città'], it_)).toBe('right');
+    expect(checkGap('citta', ['città'], it_)).toBe('wrong');
+    expect(checkGap('perchè', ['perché'], it_)).toBe('wrong');
+    expect(checkGap('e', ['è'], it_)).toBe('wrong');
+    expect(checkGap('abitto', ['abito'], it_)).toBe('close');
+  });
+
+  it('takes a phone’s apostrophe for a keyboard’s', () => {
+    expect(normalizeAnswer('L’amico', it_)).toBe("l'amico");
+    expect(checkGap('l’amica', ["l'amica"], it_)).toBe('right');
+    expect(checkGap('L’', ["l'"], it_)).toBe('right');
+    expect(checkGap('lo', ["l'"], it_)).toBe('wrong');
   });
 
   it('takes the alternatives after | in German as in Russian', () => {

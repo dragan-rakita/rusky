@@ -8,6 +8,7 @@ import {
   idNumber,
   nativeScript,
   normalizeAnswer,
+  nounGenders,
   parseGap,
   quizProblems,
   readingParts,
@@ -70,13 +71,21 @@ function requireNativeScript(lang: Language, field: string, texts: (string | und
   );
 }
 
-/** A noun written with an article cannot carry another article's gender. */
+/** A noun's gender is one its language has, and one its article can show. */
 function requireArticleGender(lang: Language, target: string, gender: Gender | '' | undefined) {
-  const noun = gender ? splitArticle(target.trim(), lang) : null;
-  if (noun && noun.gender !== gender) {
+  if (!gender || !lang.articles) return;
+  const genders = nounGenders(lang);
+  if (!genders.includes(gender)) {
+    throw new ContentProblem(
+      `"${target.trim()}" was given gender ${gender}, but ${lang.english} nouns are ` +
+        `${genders.join(', ')}. Nothing was saved.`,
+    );
+  }
+  const noun = splitArticle(target.trim(), lang);
+  if (noun && !noun.genders.includes(gender)) {
     throw new ContentProblem(
       `"${target.trim()}" is written with ${noun.article}, the article of gender ` +
-        `${noun.gender}, but gender ${gender} was given. Nothing was saved.`,
+        `${noun.genders.join(' or ')}, but gender ${gender} was given. Nothing was saved.`,
     );
   }
 }

@@ -40,18 +40,35 @@ export function foreignScript(text: string, language: Language): string | null {
  */
 export function wordKey(text: string, language: Language): string {
   const t = text.trim();
-  return (language.stress ? t.replaceAll(ACUTE, '') : t.normalize('NFC')).toLowerCase();
+  return straightApostrophes(
+    (language.stress ? t.replaceAll(ACUTE, '') : t.normalize('NFC')).toLowerCase(),
+  );
 }
 
-/** A noun's article, split off to be drawn in a gender's colour: `der Tisch` → `der`, ` Tisch`. */
+/** A phone types ’ where a keyboard types ': l’amico is l'amico. */
+export const straightApostrophes = (text: string) => text.replace(/[’ʼ]/g, "'");
+
+/** The first word, if it is an article: before a space (`der Tisch`) or elided (`l'amico`). */
+const ARTICLE = /^(\p{L}+(?:['’](?=\p{L})|(?=\s)))([\s\S]+)$/u;
+
+/**
+ * A noun's article, split off to be drawn in a gender's colour: `der Tisch` → `der`, ` Tisch`;
+ * `l'amico` → `l'`, `amico`. `genders` are those the article can show.
+ */
 export function splitArticle(
   text: string,
   language: Language,
-): { article: string; rest: string; gender: Gender } | null {
-  const m = /^(\p{L}+)(\s[\s\S]*)$/u.exec(text);
-  const key = m?.[1].toLowerCase() ?? '';
+): { article: string; rest: string; genders: Gender[] } | null {
+  const m = ARTICLE.exec(text);
+  const key = m ? straightApostrophes(m[1]).toLowerCase() : '';
   if (!m || !language.articles || !Object.hasOwn(language.articles, key)) return null;
-  return { article: m[1], rest: m[2], gender: language.articles[key] };
+  return { article: m[1], rest: m[2], genders: [language.articles[key]].flat() };
+}
+
+/** The genders a language's nouns have, as its articles show them: m, f, n for German. */
+export function nounGenders(language: Language): Gender[] {
+  const shown = Object.values(language.articles ?? {}).flat();
+  return GENDERS.filter((g) => shown.includes(g));
 }
 
 function bad(message: string): never {
@@ -79,7 +96,11 @@ export function parseLanguages(raw: unknown): Language[] {
     }
     if (!Array.isArray(l.weekdays) || l.weekdays.length !== 7) bad(`${l.code} needs 7 weekdays`);
     if (typeof l.stress !== 'boolean') bad(`${l.code} must say if it is written with stress marks`);
-    if (Object.values(l.articles ?? {}).some((g) => !GENDERS.includes(g))) {
+    if (
+      Object.values(l.articles ?? {})
+        .flat()
+        .some((g) => !GENDERS.includes(g))
+    ) {
       bad(`${l.code}: an article's gender is m, f or n`);
     }
     if (!l.samples || !l.tutor?.examples || !filled(l.tutor.instructions)) {
