@@ -82,7 +82,7 @@
   {/if}
   <div
     class={[
-      'mx-auto flex min-h-svh w-full max-w-[480px] flex-col pt-(--safe-top)',
+      'mx-auto flex min-h-(--screen-h) w-full max-w-[480px] flex-col pt-(--safe-top)',
       showTabs && 'pb-28',
       showSidebar && 'lg:mx-0 lg:max-w-none lg:min-w-0 lg:flex-1 lg:px-6 lg:pt-6 lg:pb-12',
       wideFocus && 'lg:max-w-[600px]',

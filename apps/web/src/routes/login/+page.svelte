@@ -52,7 +52,7 @@
 </script>
 
 <div
-  class="flex min-h-[calc(100svh-var(--safe-top))] flex-col px-5 pb-[max(1.75rem,var(--safe-bottom))]"
+  class="flex min-h-[calc(var(--screen-h)-var(--safe-top))] flex-col px-5 pb-[max(1.75rem,var(--safe-bottom))]"
 >
   <div class="pt-[min(84px,10svh)]">
     <div aria-hidden="true" class="relative h-24 w-[196px]">

@@ -48,11 +48,21 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
+  /* The height of the screen. An installed iPhone app takes the status bar off svh, and a page
+     shorter than the screen lifts whatever is fixed to the bottom, the tab bar with it. */
+  --screen-h: 100svh;
+
   /* The phone's tab bar floats this far above the bottom edge; --tab-top is where it ends.
      A fixed distance that clears the home indicator: the safe-area inset comes and goes on an
      iPhone, and a gap built on it moved the bar. */
   --tab-gap: 1.25rem;
   --tab-top: calc(var(--tab-gap) + 4rem);
+}
+
+@media (display-mode: standalone) {
+  :root {
+    --screen-h: 100vh;
+  }
 }
 
 :root[data-theme='dark'] {
@@ -133,7 +143,7 @@
 
   body {
     font-family: var(--font-sans);
-    min-height: 100svh;
+    min-height: var(--screen-h);
   }
 
   button:not(:disabled),

@@ -33,7 +33,7 @@
   const answer = (q: QuizQuestion) => (q.kind === 'gap' ? fillGap(q.sentence) : quizModelAnswer(q));
 </script>
 
-<div class="flex min-h-[calc(100svh-var(--safe-top))] flex-col">
+<div class="flex min-h-[calc(var(--screen-h)-var(--safe-top))] flex-col">
   <BackLink href="/tests" label="Tests" />
 
   <div class="flex-1 px-5 pt-1">
