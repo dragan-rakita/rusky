@@ -65,5 +65,48 @@
       },
       "instructions": "no stress marks. Write a noun with its article and a capital letter (der Tisch) and a verb as its infinitive (wohnen). Give every noun its gender (m, f or n) and its plural (die Tische, or just the ending: -e): the app colours the article by gender (der blue, die red, das green) and shows the plural under the word. Serbian goes in Latin script (latinica), in the ijekavian form: vrijeme, djevojka, lijep, vidjeti, gdje, ne razumijem, never the ekavian vreme, devojka, lep and never Cyrillic script."
     }
+  },
+  {
+    "code": "it",
+    "name": "Italiano",
+    "english": "Italian",
+    "flag": "🇮🇹",
+    "native": "sr-Latn",
+    "nativeName": "Srpski (ijekavica)",
+    "nativeEnglish": "Serbian",
+    "weekdays": ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"],
+    "levels": ["a1.1"],
+    "stress": false,
+    "exactMarks": true,
+    "elision": true,
+    "articles": {
+      "il": "m",
+      "lo": "m",
+      "la": "f",
+      "l'": ["m", "f"],
+      "i": "m",
+      "gli": "m",
+      "le": "f"
+    },
+    "speech": "it-IT",
+    "samples": { "today": "casa", "target": "cane", "native": "pas", "grammar": "abiti" },
+    "tutor": {
+      "target": "a noun with its definite article (il libro, lo zaino, la casa, l'amico), a verb as its infinitive (abitare); no stress marks, but the accents Italian is spelled with (città, perché)",
+      "sentence": "no stress marks, but the accents Italian is spelled with (è, città, perché)",
+      "native": "Serbian in Latin script, ijekavian (vrijeme, not vreme)",
+      "check": "an accent has to be typed, the right way round (e is not è, perchè is not perché), and ’ counts as '",
+      "plural": "the whole form with its article (i libri, le case, gli amici)",
+      "examples": {
+        "gap": "Io [abito] a Roma.",
+        "hint": "abitare",
+        "prompt": "abitare → tu",
+        "answer": "abiti",
+        "bold": "abit**i**",
+        "summary": "‑o · ‑i · ‑a · ‑iamo",
+        "rule": "Verbs in ‑are: io → ‑o",
+        "link": "{abito|abitare}"
+      },
+      "instructions": "no stress marks, but every accent Italian is spelled with (è, città, perché). Write a noun with its definite article (il libro, lo zaino, la casa, l'amico) and a verb as its infinitive (abitare). Give every noun its gender (m or f: l' does not show it) and its plural with its article (i libri, le case, gli amici): the app colours the article by gender (masculine blue, feminine red) and shows the plural under the word. Serbian goes in Latin script (latinica), in the ijekavian form: vrijeme, djevojka, lijep, vidjeti, gdje, ne razumijem, never the ekavian vreme, devojka, lep and never Cyrillic script."
+    }
   }
 ]

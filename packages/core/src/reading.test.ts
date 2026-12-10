@@ -11,7 +11,7 @@ import {
   type WordCard,
 } from './index';
 
-const [ru, de] = parseLanguages(registry);
+const [ru, de, it_] = parseLanguages(registry);
 
 const word = (id: string, target: string, extra: Partial<WordCard> = {}): WordCard => ({
   kind: 'word',
@@ -48,6 +48,13 @@ describe('a typed word', () => {
     expect(checkWord('der Tish', tisch, de)).toBe('close');
     expect(checkWord('schon', word('w2', 'schön'), de)).toBe('wrong');
     expect(ANSWER_GRADE.article).toBe('almost');
+  });
+
+  it('says when an Italian noun lacks only its elided article', () => {
+    const amico = word('w1', "l'amico", { gender: 'm' });
+    expect(checkWord('l’amico', amico, it_)).toBe('right');
+    expect(checkWord('amico', amico, it_)).toBe('article');
+    expect(checkWord('il amico', amico, it_)).toBe('wrong');
   });
 });
 
@@ -110,6 +117,38 @@ describe('readings', () => {
       { text: 'Der Tisch', wordId: 'd1' },
       { text: 'Wohnst', wordId: 'd2' },
     ]);
+  });
+
+  it('strips an article only off a noun: a phrase keeps its first word', () => {
+    const parts = readingParts(
+      'Das ist mein Tisch.',
+      [word('d1', 'der Tisch', { gender: 'm' }), word('d2', 'das ist')],
+      de,
+    );
+    expect(parts.paragraphs[0][0].filter((r) => r.wordId)).toEqual([
+      { text: 'Das ist', wordId: 'd2' },
+      { text: 'Tisch', wordId: 'd1' },
+    ]);
+    const lone = readingParts('Ist er hier?', [word('d2', 'das ist')], de);
+    expect(lone.paragraphs[0][0].some((r) => r.wordId)).toBe(false);
+  });
+
+  it('finds an Italian noun after an elided word, and an elided noun whole', () => {
+    const words = [
+      word('i1', "l'amico", { gender: 'm' }),
+      word('i2', 'la casa', { gender: 'f' }),
+      word('i3', 'abitare'),
+    ];
+    const parts = readingParts("L’amico {abita|abitare} nella casa dell'amico.", words, it_);
+    expect(parts.paragraphs[0][0].filter((r) => r.wordId)).toEqual([
+      { text: 'L’amico', wordId: 'i1' },
+      { text: 'abita', wordId: 'i3' },
+      { text: 'casa', wordId: 'i2' },
+      { text: 'amico', wordId: 'i1' },
+    ]);
+    expect(parts.unknown).toEqual(['nella', "dell'"]);
+    const german = readingParts("Wie geht's?", [], de);
+    expect(german.unknown).toEqual(['Wie', "geht's"]);
   });
 
   it('reads aloud without marks, placeholders or links', () => {

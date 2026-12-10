@@ -18,6 +18,8 @@ export type ReadingParts = {
 };
 
 const WORD = /[\p{L}\p{M}]+(?:[-'’][\p{L}\p{M}]+)*/gu;
+/** Where the language elides, an apostrophe ends a word: `dell'amico` is `dell'` and `amico`. */
+const ELIDED_WORD = /[\p{L}\p{M}]+(?:-[\p{L}\p{M}]+)*['’]?/gu;
 const MAX_PHRASE = 6;
 
 const lookupKey = (text: string, language: Language) =>
@@ -25,7 +27,8 @@ const lookupKey = (text: string, language: Language) =>
 
 /**
  * Every way a word can appear in a text as it is saved: each of its forms split by `/`
- * (`мой / моя́`), and a noun also without its article (`der Tisch` as `Tisch`).
+ * (`мой / моя́`), and a noun (a word with a gender) also without its article (`der Tisch` as
+ * `Tisch`).
  */
 function wordIndex(words: readonly WordCard[], language: Language) {
   const index = new Map<string, string>();
@@ -39,7 +42,7 @@ function wordIndex(words: readonly WordCard[], language: Language) {
   for (const w of words) {
     for (const form of w.target.split('/')) {
       add(form, w.id);
-      const noun = splitArticle(form.trim(), language);
+      const noun = w.gender ? splitArticle(form.trim(), language) : null;
       if (noun) add(noun.rest, w.id);
     }
   }
@@ -69,7 +72,7 @@ export function readingParts(
       else runs.push({ text: t });
     };
     const free = (part: string) => {
-      const tokens = [...part.matchAll(WORD)];
+      const tokens = [...part.matchAll(language.elision ? ELIDED_WORD : WORD)];
       let at = 0;
       for (let i = 0; i < tokens.length;) {
         let n = Math.min(longest, tokens.length - i);

@@ -8,6 +8,7 @@ import {
   MAX_QUIZ_ANSWERS,
   MAX_QUIZ_OTHERS,
   MAX_QUIZ_QUESTIONS,
+  nounGenders,
   plainText,
   type Language,
 } from '@rusky/core';
@@ -55,10 +56,11 @@ const perLanguage = (rule: (l: Language) => string | undefined, of = languages) 
 const examples = (key: keyof Language['tutor']['examples']) =>
   languages.map((l) => `"${l.tutor.examples[key]}"`).join(', ');
 
-const articleGenders = gendered
-  .flatMap((l) => Object.entries(l.articles ?? {}))
-  .map(([article, gender]) => `${article} = ${gender}`)
-  .join(', ');
+/** A language's genders and what each article shows: "m, f, n (der = m, die = f, das = n)". */
+const genderRule = (l: Language) =>
+  `${nounGenders(l).join(', ')} (${Object.entries(l.articles ?? {})
+    .map(([article, genders]) => `${article} = ${[genders].flat().join(' or ')}`)
+    .join(', ')})`;
 
 const onlyGendered = `Only for ${gendered.map((l) => l.code).join(', ')}; ignored for other languages.`;
 
@@ -100,7 +102,7 @@ const wordFields = {
     .enum(GENDERS)
     .optional()
     .describe(
-      `A noun's gender: m, f or n (${articleGenders}). The app colours the article with it. ${onlyGendered}`,
+      `A noun's gender. ${perLanguage(genderRule, gendered)} The app colours the article with it. ${onlyGendered}`,
     ),
   plural: z
     .string()

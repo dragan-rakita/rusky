@@ -32,6 +32,7 @@ async function call<T = Record<string, never>>(name: string, args: Record<string
 }
 
 const de = { language: 'de', level: 'a1.1' };
+const it_ = { language: 'it', level: 'a1.1' };
 
 beforeAll(async () => {
   migrate(db, { migrationsFolder: path.join(api, 'drizzle') });
@@ -41,10 +42,13 @@ beforeAll(async () => {
   await client.connect(b);
 });
 
-describe('the connector with two languages', () => {
-  it('tells Claude about both languages', async () => {
+describe('the connector with several languages', () => {
+  it('tells Claude about every language', async () => {
     const instructions = client.getInstructions() ?? '';
-    expect(instructions).toContain('Russian (ru, level a1.1) and German (de, level a1.1)');
+    expect(instructions).toContain(
+      'Russian (ru, level a1.1), German (de, level a1.1) and Italian (it, level a1.1)',
+    );
+    expect(instructions).toContain('Italian (it): no stress marks, but every accent');
     expect(instructions).toContain('Cyrillic script (ћирилица)');
     expect(instructions).toContain('Latin script (latinica)');
     expect(instructions).toContain('Call get_overview first');
@@ -54,7 +58,13 @@ describe('the connector with two languages', () => {
       string,
       { description: string }
     >;
-    expect(args.language.description).toBe('Language code: ru or de. Defaults to ru.');
+    expect(args.language.description).toBe('Language code: ru or de or it. Defaults to ru.');
+    const update = tools.find((t) => t.name === 'update_word')!.inputSchema.properties as Record<
+      string,
+      { description: string }
+    >;
+    expect(update.gender.description).toContain('de: m, f, n (der = m, die = f, das = n).');
+    expect(update.gender.description).toContain("it: m, f (il = m, lo = m, la = f, l' = m or f,");
   });
 
   it('keeps Russian as it was: the default language, its level and its ids', async () => {
@@ -97,7 +107,7 @@ describe('the connector with two languages', () => {
   });
 
   it('refuses a language or a level it does not know', async () => {
-    expect((await call('get_overview', { language: 'fr' })).error).toMatch(/Known: ru, de/);
+    expect((await call('get_overview', { language: 'fr' })).error).toMatch(/Known: ru, de, it/);
     expect((await call('get_overview', { level: 'a1.x' })).error).toMatch(/a1\.1, a1\.2/);
   });
 
@@ -149,6 +159,45 @@ describe('the connector with two languages', () => {
     expect(fixed.data).not.toHaveProperty('plural');
     const wrong = await call('update_word', { ...de, id: 'de-a1.1-w-001', gender: 'f' });
     expect(wrong.error).toMatch(/"der Tisch" is written with der/);
+  });
+
+  it('adds Italian nouns with an elided article, and refuses a gender Italian has not', async () => {
+    const added = await call<{ added: Word[] }>('add_words', {
+      ...it_,
+      lesson: 1,
+      lessonTitle: 'A casa',
+      words: [
+        { target: "l'amico", native: 'prijatelj', gender: 'm', plural: 'gli amici' },
+        { target: 'l’acqua', native: 'voda', gender: 'f' },
+        { target: 'la casa', native: 'kuća', gender: 'f', plural: 'le case' },
+        { target: 'abitare', native: 'stanovati' },
+      ],
+    });
+    expect(added.data!.added.map((w) => w.id)).toEqual([
+      'it-a1.1-w-001',
+      'it-a1.1-w-002',
+      'it-a1.1-w-003',
+      'it-a1.1-w-004',
+    ]);
+    const again = await call<{ skipped: { existingId: string }[] }>('add_words', {
+      ...it_,
+      lesson: 1,
+      words: [{ target: 'L’amico', native: 'prijatelj', gender: 'm' }],
+    });
+    expect(again.data!.skipped).toMatchObject([{ existingId: 'it-a1.1-w-001' }]);
+
+    const neuter = await call('add_words', {
+      ...it_,
+      lesson: 1,
+      words: [{ target: 'il libro', native: 'knjiga', gender: 'n' }],
+    });
+    expect(neuter.error).toBe(
+      '"il libro" was given gender n, but Italian nouns are m, f. Nothing was saved.',
+    );
+    const wrong = await call('update_word', { ...it_, id: 'it-a1.1-w-003', gender: 'm' });
+    expect(wrong.error).toMatch(/"la casa" is written with la, the article of gender f/);
+    const either = await call<Word>('update_word', { ...it_, id: 'it-a1.1-w-001', gender: 'f' });
+    expect(either.data).toMatchObject({ target: "l'amico", gender: 'f' });
   });
 
   it('refuses Serbian in the wrong script, and saves none of the batch', async () => {
