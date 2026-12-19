@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { ChevronRight } from '@lucide/svelte';
+  import { Check, ChevronRight, Undo2 } from '@lucide/svelte';
+  import type { GrammarTopic } from '@rusky/core';
   import { page } from '$app/state';
   import { content } from '$lib/modules/content/content.svelte';
   import { sessionUrl, trapTopics } from '$lib/modules/practice/session';
   import MiniCard from '$lib/modules/ui/components/mini-card.svelte';
+  import SwipeRow from '$lib/modules/ui/components/swipe-row.svelte';
   import { DESKTOP_QUERY } from '$lib/modules/ui/constants';
+  import { bringBack, isTopicLearned, markLearned } from '../learned';
 
   let { heading = 'h1' }: { heading?: 'h1' | 'h2' } = $props();
 
@@ -17,6 +20,36 @@
     void document.fonts.ready.then(() => el.scrollIntoView({ block: 'nearest' }));
   };
 </script>
+
+{#snippet row(t: GrammarTopic, learned: boolean)}
+  <a
+    href="/grammar/{t.slug}"
+    draggable="false"
+    aria-current={t.slug === page.params.slug ? 'page' : undefined}
+    {@attach reveal(t.slug)}
+    class={[
+      'flex min-h-14 min-w-0 flex-1 -translate-x-(--swipe) items-center gap-3 py-2.5 pr-3 pl-3.5',
+      t.slug === open ? 'lg:bg-row' : 'lg:hover:bg-row/50',
+    ]}
+  >
+    <span
+      class={[
+        'w-[22px] shrink-0 font-mono text-xs font-semibold',
+        traps.includes(t.number) ? 'text-target' : 'text-muted',
+      ]}
+    >
+      {String(t.number).padStart(2, '0')}
+    </span>
+    <span class="flex min-w-0 flex-1 flex-col">
+      <span class="text-base font-semibold">{t.title}</span>
+      <span class="truncate text-[13px] text-muted">{t.summary}</span>
+    </span>
+    {#if learned}
+      <Check class="shrink-0 text-muted" size={18} strokeWidth={3} aria-label="Learned" />
+    {/if}
+    <ChevronRight class="shrink-0 text-muted" size={18} strokeWidth={2.2} aria-hidden="true" />
+  </a>
+{/snippet}
 
 <div class="px-5 pt-5 lg:p-0">
   <svelte:element this={heading} class="text-3xl leading-tight font-bold tracking-[-0.02em]">
@@ -51,30 +84,20 @@
 {#if content.level.topics.length}
   <ul class="mx-5 mt-4 overflow-hidden rounded-2xl border border-line bg-card lg:mx-0">
     {#each content.level.topics as t, i (t.slug)}
+      {@const learned = isTopicLearned(t)}
       <li class={i > 0 ? 'border-t border-row' : ''}>
-        <a
-          href="/grammar/{t.slug}"
-          aria-current={t.slug === page.params.slug ? 'page' : undefined}
-          {@attach reveal(t.slug)}
-          class={[
-            'flex min-h-14 items-center gap-3 py-2.5 pr-3 pl-3.5',
-            t.slug === open ? 'lg:bg-row' : 'lg:hover:bg-row/50',
-          ]}
-        >
-          <span
-            class={[
-              'w-[22px] shrink-0 font-mono text-xs font-semibold',
-              traps.includes(t.number) ? 'text-target' : 'text-muted',
-            ]}
+        {#if t.cardCount > 0}
+          <SwipeRow
+            label={learned ? 'Bring back' : 'Learned'}
+            hint={learned ? `Bring ${t.title} back to practice` : `Mark ${t.title} as learned`}
+            icon={learned ? Undo2 : Check}
+            onaction={() => (learned ? bringBack(t) : markLearned(t))}
           >
-            {String(t.number).padStart(2, '0')}
-          </span>
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="text-base font-semibold">{t.title}</span>
-            <span class="truncate text-[13px] text-muted">{t.summary}</span>
-          </span>
-          <ChevronRight class="text-muted" size={18} strokeWidth={2.2} aria-hidden="true" />
-        </a>
+            {@render row(t, learned)}
+          </SwipeRow>
+        {:else}
+          {@render row(t, false)}
+        {/if}
       </li>
     {/each}
   </ul>
