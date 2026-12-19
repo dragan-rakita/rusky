@@ -160,6 +160,15 @@ describe('leitner', () => {
     expect(replay([...events].reverse()).get('c1')).toEqual(replay(events).get('c1'));
   });
 
+  it('puts a done card back in the box it was in when it is graded almost', () => {
+    const done = applyGrade({ ...newCardState(), box: 3 }, 'done', '2026-11-16');
+    expect(applyGrade(done, 'almost', '2026-11-20')).toMatchObject({
+      box: 3,
+      due: '2026-11-24',
+      done: false,
+    });
+  });
+
   it('retires a card marked done, and brings it back with any later grade', () => {
     const known = applyGrade(newCardState(), 'knew', '2026-11-14');
     const done = applyGrade(known, 'done', '2026-11-16');

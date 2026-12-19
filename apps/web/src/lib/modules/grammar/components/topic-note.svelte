@@ -3,31 +3,51 @@
   import { content } from '$lib/modules/content/content.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
+  import { bringBack, inPractice, isTopicLearned, markLearned } from '../learned';
 
   let { topic, heading = 'h1' }: { topic: GrammarTopic; heading?: 'h1' | 'h2' } = $props();
 
   const drillUrl = $derived(
     sessionUrl({ mode: 'custom', deck: 'grammar', topics: [topic.number], size: 'all' }),
   );
+  const left = $derived(inPractice(topic));
+  const learned = $derived(isTopicLearned(topic));
 </script>
+
+{#snippet actions(size: string)}
+  <button
+    type="button"
+    onclick={() => (learned ? bringBack(topic) : markLearned(topic))}
+    class={['border-[1.5px] border-strong bg-card font-semibold text-ink', size]}
+  >
+    {learned ? 'Bring back to practice' : 'Mark as learned'}
+  </button>
+  {#if left > 0}
+    <a
+      href={drillUrl}
+      class={['flex items-center justify-center bg-btn font-semibold text-btn-fg', size]}
+    >
+      Drill {left}
+      {left === 1 ? 'card' : 'cards'}
+    </a>
+  {/if}
+{/snippet}
 
 <div class="px-5 pt-0.5 lg:flex lg:items-end lg:justify-between lg:gap-6 lg:pt-0">
   <div class="min-w-0">
     <div class={[MONO_LABEL, 'text-muted']}>
-      {String(topic.number).padStart(2, '0')} · {content.level.level.toUpperCase()} GRAMMAR
+      {String(topic.number).padStart(2, '0')} · {content.level.level.toUpperCase()} GRAMMAR{learned
+        ? ' · LEARNED'
+        : ''}
     </div>
     <svelte:element this={heading} class="mt-1 text-3xl leading-tight font-bold tracking-[-0.02em]">
       {topic.title}
     </svelte:element>
   </div>
   {#if topic.cardCount > 0}
-    <a
-      href={drillUrl}
-      class="hidden h-11 shrink-0 items-center rounded-xl bg-btn px-4 text-[15px] font-semibold text-btn-fg lg:flex"
-    >
-      Drill {topic.cardCount}
-      {topic.cardCount === 1 ? 'card' : 'cards'}
-    </a>
+    <div class="hidden shrink-0 gap-2.5 lg:flex">
+      {@render actions('h-11 rounded-xl px-4 text-[15px]')}
+    </div>
   {/if}
 </div>
 
@@ -39,12 +59,9 @@
 
 {#if topic.cardCount > 0}
   <div class="h-20 lg:hidden"></div>
-  <div class="fixed inset-x-0 bottom-(--tab-top) z-10 mx-auto max-w-[480px] px-5 pb-3 lg:hidden">
-    <a
-      href={drillUrl}
-      class="flex h-14 items-center justify-center rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg shadow-lift"
-    >
-      Drill {topic.title.toLowerCase()} · {topic.cardCount} cards
-    </a>
+  <div
+    class="fixed inset-x-0 bottom-(--tab-top) z-10 mx-auto flex max-w-[480px] gap-2.5 px-5 pb-3 lg:hidden"
+  >
+    {@render actions('h-14 flex-1 rounded-[14px] text-base shadow-lift')}
   </div>
 {/if}

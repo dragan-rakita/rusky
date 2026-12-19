@@ -117,12 +117,15 @@
     else flipped = !flipped;
   }
 
+  /** With nothing typed it only shows the answer, as a tap on a word's card does. */
   function checkTyped(e?: SubmitEvent) {
     e?.preventDefault();
-    if (!typing || flipped || !typed.trim()) return;
-    answer = gapCard
-      ? checkGap(typed, parseGap(gapCard.prompt)?.answers ?? [gapCard.answer], content.language)
-      : checkWord(typed, typedWord!, content.language);
+    if (!typing || flipped) return;
+    if (typed.trim()) {
+      answer = gapCard
+        ? checkGap(typed, parseGap(gapCard.prompt)?.answers ?? [gapCard.answer], content.language)
+        : checkWord(typed, typedWord!, content.language);
+    }
     flipped = true;
     answerInput?.blur();
   }
@@ -152,6 +155,8 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (!card || done) return;
+    // Enter held down would check, grade and then show the next card's answer.
+    if (e.key === 'Enter' && e.repeat) return e.preventDefault();
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, select')) return;
     if (typing) {
@@ -166,7 +171,10 @@
       return;
     }
     const g = GRADES.find((x) => x.key === e.key);
-    if (g && flipped) grade(g.grade);
+    if (!g || !flipped || e.metaKey || e.ctrlKey || e.altKey) return;
+    // The next card's field takes the focus at once, and would be typed the digit.
+    e.preventDefault();
+    grade(g.grade);
   }
 </script>
 
@@ -256,7 +264,7 @@
         <p class="mt-2 text-[15px] text-muted">Pick other lessons or come back tomorrow.</p>
       </div>
     {:else if gapCard && view}
-      <GapCard card={gapCard} lang={content.language.code} answered={!!answer} />
+      <GapCard card={gapCard} lang={content.language.code} answered={flipped} />
 
       <div class="mt-10 h-48 w-full max-w-[440px] overflow-y-auto lg:max-w-[560px]">
         {#if gapCard.translation}
@@ -267,13 +275,15 @@
             {gapCard.translation}
           </p>
         {/if}
-        {#if !answer}
+        {#if !flipped}
           <div class="mt-4">
             {@render answerInputField('Type the missing part', 'The missing part')}
           </div>
         {:else}
           <div class="mt-4 flex flex-col gap-2.5 rounded-xl border border-line bg-card px-4 py-3.5">
-            {@render typedRow(answer)}
+            {#if answer}
+              {@render typedRow(answer)}
+            {/if}
             {#if answer !== 'right'}
               <div class="flex items-baseline gap-3">
                 <span class={[MONO_LABEL, 'w-11 shrink-0 text-muted']}>ANSWER</span>
@@ -389,10 +399,9 @@
       <button
         type="submit"
         form="answer-form"
-        disabled={!typed.trim()}
-        class="h-14 w-full rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg disabled:opacity-50"
+        class="h-14 w-full rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg"
       >
-        Check
+        {typed.trim() ? 'Check' : 'Show answer'}
       </button>
     {:else if card && !flipped}
       <button

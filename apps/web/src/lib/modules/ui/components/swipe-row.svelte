@@ -216,7 +216,9 @@
   onpointercancel={() => settle(open)}
   onwheel={wheel}
   onclickcapture={(e) => {
-    if (dragged) e.stopPropagation();
+    if (!dragged) return;
+    e.stopPropagation();
+    e.preventDefault();
   }}
 >
   <div class={['flex min-w-0 flex-1 items-center', open && '*:pointer-events-none', klass]}>
