@@ -233,6 +233,10 @@ export type CardState = {
   lastGrade: Grade | null;
   /** Retired with `done`: out of every review and every stack. */
   done: boolean;
+  /** Times the last box's wait has doubled: once for each time it was known there when due. */
+  stretch: number;
+  /** Local calendar day of the last review that found it due, `done` aside. */
+  cleared: string | null;
 };
 
 export type SyncRequest = {

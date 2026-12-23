@@ -447,7 +447,7 @@
                 g.grade === 'knew' && 'text-btn-sub',
               ]}
             >
-              {gradeHint(cardState, g.grade)}
+              {gradeHint(cardState, g.grade, localDay(Date.now()))}
             </span>
           </button>
         {/each}

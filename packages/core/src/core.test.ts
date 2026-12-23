@@ -121,6 +121,8 @@ describe('leitner', () => {
       introduced: '2026-11-01',
       lastGrade: 'knew',
       done: false,
+      stretch: 0,
+      cleared: null,
     };
     expect(applyGrade(s, 'again', '2026-11-16')).toMatchObject({ box: 1, due: '2026-11-17' });
   });
@@ -133,10 +135,12 @@ describe('leitner', () => {
       introduced: null,
       lastGrade: null,
       done: false,
+      stretch: 0,
+      cleared: null,
     };
-    expect(intervalFor(s, 'almost')).toBe(4);
-    expect(intervalFor(s, 'knew')).toBe(7);
-    expect(intervalFor(s, 'again')).toBe(1);
+    expect(intervalFor(s, 'almost', '2026-11-16')).toBe(4);
+    expect(intervalFor(s, 'knew', '2026-11-16')).toBe(7);
+    expect(intervalFor(s, 'again', '2026-11-16')).toBe(1);
   });
 
   it('caps at box 5', () => {
@@ -147,8 +151,47 @@ describe('leitner', () => {
       introduced: null,
       lastGrade: null,
       done: false,
+      stretch: 0,
+      cleared: null,
     };
     expect(applyGrade(s, 'knew', '2026-11-16')).toMatchObject({ box: 5, due: '2026-11-30' });
+  });
+
+  it('doubles the wait each time a card in box 5 is known when due, up to the longest', () => {
+    let s: CardState = { ...newCardState(), box: 5, due: '2026-01-01' };
+    const waits: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const day = s.due!;
+      waits.push(intervalFor(s, 'knew', day));
+      s = applyGrade(s, 'knew', day);
+      expect(daysBetween(day, s.due!)).toBe(waits[i]);
+    }
+    expect(waits).toEqual([28, 56, 112, 224, 224, 224]);
+    expect(s.box).toBe(5);
+  });
+
+  it('does not double the wait of a card known before it is due', () => {
+    const due = applyGrade({ ...newCardState(), box: 5, due: '2026-11-16' }, 'knew', '2026-11-16');
+    expect(due).toMatchObject({ stretch: 1, due: '2026-12-14' });
+    expect(applyGrade(due, 'knew', '2026-11-20')).toMatchObject({ stretch: 1, due: '2026-12-18' });
+  });
+
+  it('starts the wait of box 5 over when the card is almost known', () => {
+    const s: CardState = { ...newCardState(), box: 5, due: '2026-11-16', stretch: 3 };
+    expect(applyGrade(s, 'almost', '2026-11-16')).toMatchObject({
+      box: 5,
+      stretch: 0,
+      due: '2026-11-30',
+    });
+    expect(applyGrade(s, 'again', '2026-11-16')).toMatchObject({ box: 1, stretch: 0 });
+  });
+
+  it('remembers the day a due card was reviewed, but not one marked done or seen early', () => {
+    const due: CardState = { ...newCardState(), box: 2, due: '2026-11-16' };
+    expect(applyGrade(due, 'knew', '2026-11-16').cleared).toBe('2026-11-16');
+    expect(applyGrade(due, 'done', '2026-11-16').cleared).toBeNull();
+    expect(applyGrade(due, 'knew', '2026-11-15').cleared).toBeNull();
+    expect(applyGrade(newCardState(), 'knew', '2026-11-16').cleared).toBeNull();
   });
 
   it('replays reviews in time order regardless of arrival order', () => {
@@ -262,6 +305,43 @@ describe('queues', () => {
     const plan = planReview(tracks, states, '2026-11-16', 2);
     expect(ids(plan.due)).toEqual(['w3:target']);
     expect(ids(plan.fresh)).toEqual(['w1:target']);
+    expect(plan.held).toBe(0);
+  });
+
+  it('adds new tracks only while the day stays within the limit', () => {
+    const states = replay([review('w3', 'knew', '2026-11-14'), review('w4', 'knew', '2026-11-14')]);
+    const roomy = planReview(tracks, states, '2026-11-16', 2, 4);
+    expect(ids(roomy.fresh)).toEqual(['w1:target', 'w2:target']);
+    const tight = planReview(tracks, states, '2026-11-16', 2, 3);
+    expect(ids(tight.due)).toEqual(['w3:target', 'w4:target']);
+    expect(ids(tight.fresh)).toEqual(['w1:target']);
+    expect(tight.held).toBe(1);
+    expect(planReview(tracks, states, '2026-11-16', 2, 2)).toMatchObject({ fresh: [], held: 2 });
+  });
+
+  it('counts what was due and is reviewed already as part of the day', () => {
+    const states = replay([
+      review('w3', 'knew', '2026-11-14'),
+      review('w4', 'knew', '2026-11-14'),
+      review('w3', 'knew', '2026-11-16'),
+      review('w4', 'again', '2026-11-16'),
+    ]);
+    const plan = planReview(tracks, states, '2026-11-16', 2, 3);
+    expect(plan.due).toEqual([]);
+    expect(ids(plan.fresh)).toEqual(['w1:target']);
+    expect(plan.held).toBe(1);
+    expect(ids(planReview(tracks, states, '2026-11-17', 2, 3).fresh)).toEqual([
+      'w1:target',
+      'w2:target',
+    ]);
+  });
+
+  it('does not count a card practised before it was due as part of the day', () => {
+    const states = replay([review('w3', 'knew', '2026-11-15'), review('w3', 'knew', '2026-11-16')]);
+    expect(ids(planReview(tracks, states, '2026-11-16', 2, 2).fresh)).toEqual([
+      'w1:target',
+      'w2:target',
+    ]);
   });
 
   it('brings new tracks lesson by lesson, the native side once it is open', () => {
