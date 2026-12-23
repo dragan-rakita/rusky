@@ -24,30 +24,38 @@ function inCourseOrder(tracks: readonly Track[]): Track[] {
 const soonestFirst = (states: ReadonlyMap<string, CardState>) => (a: Track, b: Track) =>
   (states.get(a.id)?.due ?? '').localeCompare(states.get(b.id)?.due ?? '');
 
+/** New tracks join a day's review only while the day stays within this many cards. */
+export const REVIEW_LIMIT = 50;
+
 export type ReviewPlan = {
   due: Track[];
   fresh: Track[];
+  /** New tracks the daily allowance still had but the day had no room for. */
+  held: number;
 };
 
 /**
  * Today's review: every track that is due, plus new word tracks in course order until the
- * daily allowance is used up. A word's native side waits until it is open (`isOpen`).
+ * daily allowance is used up or the day holds `limit` cards: the due ones, those that were
+ * due and are reviewed already, and the new ones. A word's native side waits until it is
+ * open (`isOpen`).
  */
 export function planReview(
   tracks: readonly Track[],
   states: ReadonlyMap<string, CardState>,
   today: string,
   newPerDay: number,
+  limit = REVIEW_LIMIT,
 ): ReviewPlan {
   const due = tracks.filter((t) => isDue(states.get(t.id), today)).sort(soonestFirst(states));
   const words = tracks.filter((t) => t.card.kind === 'word');
   const introducedToday = words.filter((t) => states.get(t.id)?.introduced === today).length;
-  const allowance = Math.max(0, newPerDay - introducedToday);
-  const fresh = inCourseOrder(words.filter((t) => !states.has(t.id) && isOpen(t, states))).slice(
-    0,
-    allowance,
-  );
-  return { due, fresh };
+  const clearedToday = tracks.filter((t) => states.get(t.id)?.cleared === today).length;
+  const open = inCourseOrder(words.filter((t) => !states.has(t.id) && isOpen(t, states)));
+  const allowance = Math.min(open.length, Math.max(0, newPerDay - introducedToday));
+  const room = Math.max(0, limit - due.length - clearedToday - introducedToday);
+  const fresh = open.slice(0, Math.min(allowance, room));
+  return { due, fresh, held: allowance - fresh.length };
 }
 
 /**

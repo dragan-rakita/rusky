@@ -20,13 +20,13 @@ export function cardTextSize(text: string): number {
 export function intervalLabel(days: number): string {
   if (days === 1) return 'tomorrow';
   if (days === 7) return 'in a week';
-  if (days === 14) return 'in 2 weeks';
+  if (days % 7 === 0) return `in ${days / 7} weeks`;
   return `in ${days} days`;
 }
 
-/** The second line of a grade button: when the card comes back if graded this way. */
-export function gradeHint(state: CardState, grade: Grade): string {
-  return grade === 'done' ? 'never again' : intervalLabel(intervalFor(state, grade));
+/** The second line of a grade button: when the card comes back if graded this way on `day`. */
+export function gradeHint(state: CardState, grade: Grade, day: string): string {
+  return grade === 'done' ? 'never again' : intervalLabel(intervalFor(state, grade, day));
 }
 
 /**

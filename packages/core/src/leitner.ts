@@ -1,9 +1,12 @@
 import { addDays, localDay } from './dates';
 import type { BoxGrade, CardState, Grade, ReviewEvent, Side } from './types';
 
-/** Days until a card in box N comes back: box 1 daily … box 5 every two weeks. */
+/** Days until a card in box N comes back: box 1 daily … box 5 after two weeks. */
 export const BOX_INTERVAL_DAYS = [1, 2, 4, 7, 14] as const;
 export const MAX_BOX = BOX_INTERVAL_DAYS.length;
+
+/** A card known again in the last box waits twice as long each time, up to this many days. */
+export const MAX_INTERVAL_DAYS = 224;
 
 /** A card counts as learned from this box on: known three times in a row, days apart. */
 export const LEARNED_BOX = 4;
@@ -14,7 +17,16 @@ export function trackId(cardId: string, side: Side): string {
 }
 
 export function newCardState(): CardState {
-  return { box: 1, due: null, reviews: 0, introduced: null, lastGrade: null, done: false };
+  return {
+    box: 1,
+    due: null,
+    reviews: 0,
+    introduced: null,
+    lastGrade: null,
+    done: false,
+    stretch: 0,
+    cleared: null,
+  };
 }
 
 /** The box a card moves to: again → box 1, almost → stays, knew → one box up. */
@@ -24,9 +36,22 @@ export function nextBox(box: number, grade: BoxGrade): number {
   return Math.min(box + 1, MAX_BOX);
 }
 
-/** How many days until the card comes back if graded this way. */
-export function intervalFor(state: CardState, grade: BoxGrade): number {
-  return BOX_INTERVAL_DAYS[nextBox(state.box, grade) - 1];
+/**
+ * How often the last box's wait has doubled after this grade: once more when the card is
+ * known there on a day it was due, the same when it is known early, and not at all after
+ * any other grade.
+ */
+function nextStretch(state: CardState, grade: BoxGrade, wasDue: boolean): number {
+  if (grade !== 'knew' || state.box < MAX_BOX) return 0;
+  return wasDue ? state.stretch + 1 : state.stretch;
+}
+
+const waitDays = (box: number, stretch: number) =>
+  Math.min(BOX_INTERVAL_DAYS[box - 1] * 2 ** stretch, MAX_INTERVAL_DAYS);
+
+/** How many days until the card comes back if graded this way on `day`. */
+export function intervalFor(state: CardState, grade: BoxGrade, day: string): number {
+  return waitDays(nextBox(state.box, grade), nextStretch(state, grade, isDue(state, day)));
 }
 
 export function applyGrade(state: CardState, grade: Grade, day: string): CardState {
@@ -35,9 +60,18 @@ export function applyGrade(state: CardState, grade: Grade, day: string): CardSta
     introduced: state.introduced ?? day,
     lastGrade: grade,
   };
-  if (grade === 'done') return { ...seen, box: state.box, due: null, done: true };
+  if (grade === 'done') return { ...state, ...seen, due: null, done: true };
+  const wasDue = isDue(state, day);
   const box = nextBox(state.box, grade);
-  return { ...seen, box, due: addDays(day, BOX_INTERVAL_DAYS[box - 1]), done: false };
+  const stretch = nextStretch(state, grade, wasDue);
+  return {
+    ...seen,
+    box,
+    stretch,
+    due: addDays(day, waitDays(box, stretch)),
+    cleared: wasDue ? day : state.cleared,
+    done: false,
+  };
 }
 
 /**

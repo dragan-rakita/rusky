@@ -1,6 +1,14 @@
 <script lang="ts">
   import { ChevronDown, ChevronRight, SlidersHorizontal } from '@lucide/svelte';
-  import { LEARNED_BOX, localDay, MAX_BOX, planReview, tally, tracksOf } from '@rusky/core';
+  import {
+    LEARNED_BOX,
+    localDay,
+    MAX_BOX,
+    planReview,
+    REVIEW_LIMIT,
+    tally,
+    tracksOf,
+  } from '@rusky/core';
   import { content } from '$lib/modules/content/content.svelte';
   import { progress } from '$lib/modules/progress/progress.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
@@ -141,7 +149,9 @@
                 >
               </div>
               <p class="mt-2 text-sm leading-snug text-muted">
-                {plan.due.length} to review, {plan.fresh.length} new{freshFrom}
+                {plan.due.length} to review, {plan.fresh.length} new{freshFrom}{plan.held
+                  ? `. New cards fill a day up to ${REVIEW_LIMIT}.`
+                  : ''}
               </p>
             </div>
           {:else if content.tracks.length === 0}
