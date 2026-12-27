@@ -25,4 +25,5 @@ export const DEFAULT_SETTINGS: Settings = {
   lastSetup: null,
   listen: false,
   typeAnswers: false,
+  readAloud: true,
 };

@@ -2,6 +2,7 @@
   import type { GrammarTopic } from '@rusky/core';
   import { content } from '$lib/modules/content/content.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
+  import { primeVoice } from '$lib/modules/practice/voice';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
   import { bringBack, inPractice, isTopicLearned, markLearned } from '../learned';
 
@@ -25,6 +26,7 @@
   {#if left > 0}
     <a
       href={drillUrl}
+      onclick={primeVoice}
       class={['flex items-center justify-center bg-btn font-semibold text-btn-fg', size]}
     >
       Drill {left}

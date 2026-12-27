@@ -27,4 +27,6 @@ type Settings = {
   listen: boolean;
   /** A word asked from the native side is answered by typing its target side. */
   typeAnswers: boolean;
+  /** The target side of a card is read aloud as it comes into view. */
+  readAloud: boolean;
 };

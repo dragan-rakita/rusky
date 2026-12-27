@@ -4,6 +4,7 @@
   import { content } from '$lib/modules/content/content.svelte';
   import { DECKS, SESSION_SIZES } from '$lib/modules/practice/constants';
   import { buildSession, describeStack, sessionUrl } from '$lib/modules/practice/session';
+  import { primeVoice } from '$lib/modules/practice/voice';
   import { progress } from '$lib/modules/progress/progress.svelte';
   import { settings } from '$lib/modules/settings/settings.svelte';
   import { speech } from '$lib/modules/speech/speech.svelte';
@@ -61,7 +62,7 @@
 
   function start() {
     settings.update({ firstSide: side, lastSetup: { deck, firstSide: side, size } });
-    if (deck === 'words' && side !== 'native' && settings.values.listen) speech.prime();
+    primeVoice();
     void goto(sessionUrl(params));
   }
 
@@ -152,6 +153,17 @@
       <p class="text-[13px] text-muted">Grammar cards always start with the question.</p>
     {/if}
   </section>
+
+  {#if canListen}
+    <section class="mx-5 mt-[22px]">
+      <h2 class="mb-2 text-[13px] font-semibold text-muted">Sound</h2>
+      <Switch
+        checked={settings.values.readAloud}
+        label="Pronounce the {content.language.english}"
+        onchange={(v) => settings.update({ readAloud: v })}
+      />
+    </section>
+  {/if}
 
   <section class="mx-5 mt-[22px] mb-32 lg:mb-0">
     <h2 class="mb-2 text-[13px] font-semibold text-muted">Cards per session</h2>

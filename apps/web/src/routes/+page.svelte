@@ -12,8 +12,8 @@
   import { content } from '$lib/modules/content/content.svelte';
   import { progress } from '$lib/modules/progress/progress.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
+  import { primeVoice } from '$lib/modules/practice/voice';
   import { settings } from '$lib/modules/settings/settings.svelte';
-  import { speech } from '$lib/modules/speech/speech.svelte';
   import { MONO_LABEL } from '$lib/modules/ui/constants';
   import MiniCard from '$lib/modules/ui/components/mini-card.svelte';
   import SettingsSheet from '$lib/modules/ui/components/settings-sheet.svelte';
@@ -102,6 +102,7 @@
   {#if newest}
     <a
       href={sessionUrl({ deck: 'words', lessons: [newest.number], size: 'all' })}
+      onclick={primeVoice}
       class={[
         'mx-5 mt-2.5 items-center gap-3 rounded-2xl border border-line bg-card py-3 pr-3.5 pl-4 lg:mx-0 lg:mt-0 lg:hover:border-strong',
         display,
@@ -185,7 +186,7 @@
           {#if dueCount > 0}
             <a
               href={sessionUrl({ mode: 'review' })}
-              onclick={() => settings.values.listen && speech.prime()}
+              onclick={primeVoice}
               class="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg"
             >
               Start review
