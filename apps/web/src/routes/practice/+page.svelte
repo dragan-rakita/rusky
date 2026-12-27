@@ -41,7 +41,7 @@
   let typed = $state('');
   let answer = $state<AnswerResult | null>(null);
   let answerInput = $state<HTMLInputElement>();
-  let heard: Track | null = null;
+  let heard: string | null = null;
 
   $effect(() => {
     if (!progress.ready || stack) return;
@@ -79,6 +79,15 @@
     track ? describeCard(track.card, track.side, content.language, content.level, listening) : null,
   );
   const gapCard = $derived(card?.kind === 'grammar' && card.mode === 'gap' ? card : null);
+  /** The target side in view, which a voice reads as it shows: a gap drill's once it is answered. */
+  const spoken = $derived.by(() => {
+    if (!view || !speech.voice(tag)) return null;
+    if (listening && !flipped) return view.front.text;
+    if (!settings.values.readAloud) return null;
+    if (gapCard) return flipped ? fillGap(gapCard.prompt) : null;
+    const face = flipped ? view.back : view.front;
+    return face.side === 'target' ? face.text : null;
+  });
   const typing = $derived(!!gapCard || !!typedWord);
   const suggested = $derived(answer ? ANSWER_GRADE[answer] : null);
   const cardState = $derived((track && progress.states.get(track.id)) ?? newCardState());
@@ -89,16 +98,16 @@
   });
 
   $effect(() => {
-    if (listening && track && track !== heard && !flipped) untrack(() => hear());
+    if (spoken) untrack(say);
   });
 
   onDestroy(() => speech.stop());
 
-  /** Reads the word aloud, from the tap that brought its card when there was one. */
-  function hear() {
-    if (!track || track.card.kind !== 'word') return;
-    heard = track;
-    speech.speak(track.card.target, tag);
+  /** Reads the side in view once, from the tap that brought it when there was one. */
+  function say() {
+    if (!spoken || spoken === heard) return;
+    heard = spoken;
+    speech.speak(spoken, tag);
   }
 
   function snapTo(next: number) {
@@ -107,14 +116,20 @@
     typed = '';
     answer = null;
     index = next;
+    heard = null;
     setTimeout(() => (instant = false), SNAP_BACK_MS);
-    if (listening) hear();
+    say();
     void tick().then(() => answerInput?.focus({ preventScroll: true }));
   }
 
+  function turn(to = !flipped) {
+    flipped = to;
+    say();
+  }
+
   function flip() {
-    if (listening && !flipped) hear();
-    else flipped = !flipped;
+    if (listening && !flipped && spoken) speech.speak(spoken, tag);
+    else turn();
   }
 
   /** With nothing typed it only shows the answer, as a tap on a word's card does. */
@@ -126,7 +141,7 @@
         ? checkGap(typed, parseGap(gapCard.prompt)?.answers ?? [gapCard.answer], content.language)
         : checkWord(typed, typedWord!, content.language);
     }
-    flipped = true;
+    turn(true);
     answerInput?.blur();
   }
 
@@ -167,7 +182,7 @@
       }
     } else if ((e.key === ' ' || e.key === 'Enter') && !target.closest('button, a')) {
       e.preventDefault();
-      flipped = !flipped;
+      turn();
       return;
     }
     const g = GRADES.find((x) => x.key === e.key);
@@ -406,7 +421,7 @@
     {:else if card && !flipped}
       <button
         type="button"
-        onclick={() => (flipped = true)}
+        onclick={() => turn(true)}
         aria-keyshortcuts="Space"
         class="h-14 w-full rounded-[14px] bg-btn text-[17px] font-semibold text-btn-fg"
       >

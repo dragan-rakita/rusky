@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import { content } from '$lib/modules/content/content.svelte';
   import { sessionUrl, trapTopics } from '$lib/modules/practice/session';
+  import { primeVoice } from '$lib/modules/practice/voice';
   import MiniCard from '$lib/modules/ui/components/mini-card.svelte';
   import SwipeRow from '$lib/modules/ui/components/swipe-row.svelte';
   import { DESKTOP_QUERY } from '$lib/modules/ui/constants';
@@ -62,6 +63,7 @@
 
 <a
   href={sessionUrl({ mode: 'custom', deck: 'grammar', size: 20 })}
+  onclick={primeVoice}
   class="mx-5 mt-4 flex items-center gap-3.5 rounded-2xl bg-btn p-4 text-btn-fg lg:mx-0"
 >
   <span aria-hidden="true" class="relative block h-11 w-[72px] shrink-0">

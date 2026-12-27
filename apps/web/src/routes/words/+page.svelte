@@ -11,6 +11,7 @@
   } from '@rusky/core';
   import { content } from '$lib/modules/content/content.svelte';
   import { sessionUrl } from '$lib/modules/practice/session';
+  import { primeVoice } from '$lib/modules/practice/voice';
   import { newId, progress } from '$lib/modules/progress/progress.svelte';
   import BoxMeter from '$lib/modules/ui/components/box-meter.svelte';
   import SwipeRow from '$lib/modules/ui/components/swipe-row.svelte';
@@ -150,6 +151,7 @@
           </h2>
           <a
             href={sessionUrl({ deck: 'words', lessons: [s.lesson.number], size: 'all' })}
+            onclick={primeVoice}
             class="flex min-h-8 items-center text-sm font-semibold text-native"
           >
             Practice
